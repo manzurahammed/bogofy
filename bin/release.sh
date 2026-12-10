@@ -22,22 +22,22 @@ VERSION="${1:-}"
 die() { echo "✗ $*" >&2; exit 1; }
 
 # 1. Version argument present and valid semver ---------------------------------
-[ -n "$VERSION" ] || die "Usage: release <version>   (e.g. release 4.3.3)"
+[[ -n "$VERSION" ]] || die "Usage: release <version>   (e.g. release 4.3.3)"
 echo "$VERSION" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$' \
   || die "Version '$VERSION' is not valid semantic versioning (expected X.Y.Z, e.g. 4.3.3)."
 
 # 2. On the allowed release branch --------------------------------------------
 CURRENT_BRANCH="$(git rev-parse --abbrev-ref HEAD)"
-[ "$CURRENT_BRANCH" = "$RELEASE_BRANCH" ] \
+[[ "$CURRENT_BRANCH" = "$RELEASE_BRANCH" ]] \
   || die "Releases must run from '$RELEASE_BRANCH' (you are on '$CURRENT_BRANCH')."
 
 # 3. Working tree clean --------------------------------------------------------
-[ -z "$(git status --porcelain)" ] \
+[[ -z "$(git status --porcelain)" ]] \
   || die "Working tree is not clean. Commit or stash your changes first."
 
 # 4. Local branch in sync with origin, and this exact commit is pushed --------
 git fetch --quiet origin "$RELEASE_BRANCH" 2>/dev/null || true
-if [ -n "$(git rev-list "HEAD..origin/$RELEASE_BRANCH" 2>/dev/null || true)" ]; then
+if [[ -n "$(git rev-list "HEAD..origin/$RELEASE_BRANCH" 2>/dev/null || true)" ]]; then
   die "Local '$RELEASE_BRANCH' is behind origin/$RELEASE_BRANCH. Run: git pull"
 fi
 # The commit we release must exist on origin/<release> so the workflow can check
@@ -101,7 +101,7 @@ if command -v gh >/dev/null 2>&1; then
 else
   # Fallback: GitHub REST API (needs a token with 'workflow'/'repo' scope).
   TOKEN="${GH_TOKEN:-${GITHUB_TOKEN:-}}"
-  [ -n "$TOKEN" ] || die "GitHub CLI (gh) not found and no GH_TOKEN/GITHUB_TOKEN set. Install gh, or export a token."
+  [[ -n "$TOKEN" ]] || die "GitHub CLI (gh) not found and no GH_TOKEN/GITHUB_TOKEN set. Install gh, or export a token."
   REPO_SLUG="$(git config --get remote.origin.url \
     | sed -E 's#(git@|https://|ssh://git@)github.com[:/]##; s#\.git$##')"
   resp_code="$(curl -sS -o /tmp/bogofy-release-dispatch.json -w '%{http_code}' \
@@ -111,7 +111,7 @@ else
     -H "X-GitHub-Api-Version: 2022-11-28" \
     "https://api.github.com/repos/$REPO_SLUG/actions/workflows/$WORKFLOW/dispatches" \
     -d "{\"ref\":\"$RELEASE_BRANCH\",\"inputs\":{\"version\":\"$VERSION\",\"commit\":\"$COMMIT\"}}")"
-  if [ "$resp_code" = "204" ]; then
+  if [[ "$resp_code" = "204" ]]; then
     echo "✓ Release workflow dispatched via GitHub API."
     echo "  Track it: https://github.com/$REPO_SLUG/actions/workflows/$WORKFLOW"
   else

@@ -5,6 +5,15 @@ import { ruleTypes } from "./constants";
 
 // Step 1: Offer type
 function StepOfferType({ formData, setFormData }) {
+  const selectType = (ruleType) =>
+    setFormData((p) => ({
+      ...p,
+      rule_type: ruleType,
+      // Discounted offers use a percentage; the rest give a free item.
+      discount_type:
+        ruleType === "buy_x_get_x_discounted" ? "percentage" : "free",
+    }));
+
   return (
     <div className="bogo-wizard__card">
       <div className="bogo-wizard__title">
@@ -16,38 +25,40 @@ function StepOfferType({ formData, setFormData }) {
           "bogofy",
         )}
       </div>
-      <div className="bogo-type-grid">
+      <div
+        className="bogo-type-grid"
+        role="radiogroup"
+        aria-label={__("Offer type", "bogofy")}
+      >
+        {/* Native radios: the browser gives one Tab stop and arrow-key selection. */}
         {ruleTypes.map((t) => (
-          <div
+          <label
             key={t.value}
             className={`bogo-type-card${formData.rule_type === t.value ? " bogo-type-card--selected" : ""}`}
-            onClick={() =>
-              setFormData((p) => ({
-                ...p,
-                rule_type: t.value,
-                // Discounted offers use a percentage; the rest give a free item.
-                discount_type:
-                  t.value === "buy_x_get_x_discounted" ? "percentage" : "free",
-              }))
-            }
           >
-            <div className="bogo-type-card__visual">
-              <div className="bogo-pkg">
+            <input
+              type="radio"
+              className="bogo-type-card__input"
+              name="bogo-offer-type"
+              value={t.value}
+              checked={formData.rule_type === t.value}
+              onChange={() => selectType(t.value)}
+            />
+            <span className="bogo-type-card__visual" aria-hidden="true">
+              <span className="bogo-pkg">
                 <BoxIcon size={14} />
-              </div>
+              </span>
               <span style={{ color: "var(--muted-2)", fontSize: 12 }}>→</span>
-              <div
+              <span
                 className={`bogo-pkg${formData.rule_type === t.value ? " bogo-pkg--get" : ""}`}
               >
                 {t.vis === "gift" && <GiftIcon size={14} />}
                 {t.vis === "same" && <BoxIcon size={14} />}
-              </div>
-            </div>
-            <div>
-              <div className="bogo-type-card__title">{t.label}</div>
-              <div className="bogo-type-card__desc">{t.desc}</div>
-            </div>
-          </div>
+              </span>
+            </span>
+            <span className="bogo-type-card__title">{t.label}</span>
+            <span className="bogo-type-card__desc">{t.desc}</span>
+          </label>
         ))}
       </div>
 

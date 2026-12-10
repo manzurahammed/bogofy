@@ -795,7 +795,6 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 10px;
 }
 
 .bogo-admin .bogo-type-card--selected {
@@ -803,7 +802,28 @@
   background: #fafaf9;
 }
 
+/* The radio stays focusable for keyboard and screen readers; the card shows its state. */
+.bogo-admin .bogo-type-card .bogo-type-card__input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+  opacity: 0;
+}
+
+.bogo-admin .bogo-type-card:has(.bogo-type-card__input:focus-visible) {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
 .bogo-admin .bogo-type-card .bogo-type-card__visual {
+  margin-bottom: 10px;
   height: 56px;
   border-radius: 10px;
   background: var(--chip);
@@ -831,12 +851,14 @@
 }
 
 .bogo-admin .bogo-type-card .bogo-type-card__title {
+  display: block;
   font-weight: 600;
   font-size: 13.5px;
   letter-spacing: -0.01em;
 }
 
 .bogo-admin .bogo-type-card .bogo-type-card__desc {
+  display: block;
   color: var(--muted);
   font-size: 11.5px;
   line-height: 1.4;
