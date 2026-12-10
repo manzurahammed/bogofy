@@ -5,6 +5,15 @@ import { ruleTypes } from "./constants";
 
 // Step 1: Offer type
 function StepOfferType({ formData, setFormData }) {
+  const selectType = (ruleType) =>
+    setFormData((p) => ({
+      ...p,
+      rule_type: ruleType,
+      // Discounted offers use a percentage; the rest give a free item.
+      discount_type:
+        ruleType === "buy_x_get_x_discounted" ? "percentage" : "free",
+    }));
+
   return (
     <div className="bogo-wizard__card">
       <div className="bogo-wizard__title">
@@ -16,20 +25,25 @@ function StepOfferType({ formData, setFormData }) {
           "bogofy",
         )}
       </div>
-      <div className="bogo-type-grid">
+      <div
+        className="bogo-type-grid"
+        role="radiogroup"
+        aria-label={__("Offer type", "bogofy")}
+      >
         {ruleTypes.map((t) => (
           <div
             key={t.value}
             className={`bogo-type-card${formData.rule_type === t.value ? " bogo-type-card--selected" : ""}`}
-            onClick={() =>
-              setFormData((p) => ({
-                ...p,
-                rule_type: t.value,
-                // Discounted offers use a percentage; the rest give a free item.
-                discount_type:
-                  t.value === "buy_x_get_x_discounted" ? "percentage" : "free",
-              }))
-            }
+            role="radio"
+            aria-checked={formData.rule_type === t.value}
+            tabIndex={0}
+            onClick={() => selectType(t.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                selectType(t.value);
+              }
+            }}
           >
             <div className="bogo-type-card__visual">
               <div className="bogo-pkg">

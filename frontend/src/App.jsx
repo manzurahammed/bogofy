@@ -19,7 +19,7 @@ function App() {
     }
 
     if (action === "edit" && ruleId) {
-      return <EditRulePage ruleId={parseInt(ruleId, 10)} />;
+      return <EditRulePage ruleId={Number.parseInt(ruleId, 10)} />;
     }
 
     switch (tab) {

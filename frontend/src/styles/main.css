@@ -803,6 +803,11 @@
   background: #fafaf9;
 }
 
+.bogo-admin .bogo-type-card:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
 .bogo-admin .bogo-type-card .bogo-type-card__visual {
   height: 56px;
   border-radius: 10px;

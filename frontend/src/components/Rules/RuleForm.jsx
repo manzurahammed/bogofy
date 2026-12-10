@@ -127,17 +127,17 @@ export function RuleForm({
       });
 
       // Resolve saved IDs to real product/category names.
-      hydrateItems(
+      void hydrateItems(
         "/products/search",
         initialData.buy_product_ids,
         "Product",
       ).then(setSelectedBuyProducts);
-      hydrateItems(
+      void hydrateItems(
         "/products/search",
         initialData.free_product_ids,
         "Product",
       ).then(setSelectedFreeProducts);
-      hydrateItems(
+      void hydrateItems(
         "/categories/search",
         initialData.category_ids,
         "Category",
@@ -155,10 +155,10 @@ export function RuleForm({
       setSelectedExcludedCategories(
         placeholderItems(excludedCategoryIds, "Category"),
       );
-      hydrateItems("/products/search", excludedProductIds, "Product").then(
+      void hydrateItems("/products/search", excludedProductIds, "Product").then(
         (items) => setSelectedExcludedProducts((prev) => withNames(prev, items)),
       );
-      hydrateItems("/categories/search", excludedCategoryIds, "Category").then(
+      void hydrateItems("/categories/search", excludedCategoryIds, "Category").then(
         (items) =>
           setSelectedExcludedCategories((prev) => withNames(prev, items)),
       );
