@@ -56,10 +56,8 @@ function StepOfferType({ formData, setFormData }) {
                 {t.vis === "same" && <BoxIcon size={14} />}
               </span>
             </span>
-            <span>
-              <span className="bogo-type-card__title">{t.label}</span>
-              <span className="bogo-type-card__desc">{t.desc}</span>
-            </span>
+            <span className="bogo-type-card__title">{t.label}</span>
+            <span className="bogo-type-card__desc">{t.desc}</span>
           </label>
         ))}
       </div>

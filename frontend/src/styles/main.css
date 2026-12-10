@@ -795,7 +795,6 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 10px;
 }
 
 .bogo-admin .bogo-type-card--selected {
@@ -824,6 +823,7 @@
 }
 
 .bogo-admin .bogo-type-card .bogo-type-card__visual {
+  margin-bottom: 10px;
   height: 56px;
   border-radius: 10px;
   background: var(--chip);
