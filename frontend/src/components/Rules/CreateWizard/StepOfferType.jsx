@@ -30,38 +30,37 @@ function StepOfferType({ formData, setFormData }) {
         role="radiogroup"
         aria-label={__("Offer type", "bogofy")}
       >
+        {/* Native radios: the browser gives one Tab stop and arrow-key selection. */}
         {ruleTypes.map((t) => (
-          <div
+          <label
             key={t.value}
             className={`bogo-type-card${formData.rule_type === t.value ? " bogo-type-card--selected" : ""}`}
-            role="radio"
-            aria-checked={formData.rule_type === t.value}
-            tabIndex={0}
-            onClick={() => selectType(t.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                selectType(t.value);
-              }
-            }}
           >
-            <div className="bogo-type-card__visual">
-              <div className="bogo-pkg">
+            <input
+              type="radio"
+              className="bogo-type-card__input"
+              name="bogo-offer-type"
+              value={t.value}
+              checked={formData.rule_type === t.value}
+              onChange={() => selectType(t.value)}
+            />
+            <span className="bogo-type-card__visual" aria-hidden="true">
+              <span className="bogo-pkg">
                 <BoxIcon size={14} />
-              </div>
+              </span>
               <span style={{ color: "var(--muted-2)", fontSize: 12 }}>→</span>
-              <div
+              <span
                 className={`bogo-pkg${formData.rule_type === t.value ? " bogo-pkg--get" : ""}`}
               >
                 {t.vis === "gift" && <GiftIcon size={14} />}
                 {t.vis === "same" && <BoxIcon size={14} />}
-              </div>
-            </div>
-            <div>
-              <div className="bogo-type-card__title">{t.label}</div>
-              <div className="bogo-type-card__desc">{t.desc}</div>
-            </div>
-          </div>
+              </span>
+            </span>
+            <span>
+              <span className="bogo-type-card__title">{t.label}</span>
+              <span className="bogo-type-card__desc">{t.desc}</span>
+            </span>
+          </label>
         ))}
       </div>
 
