@@ -8,6 +8,7 @@
 namespace Bogofy\Frontend;
 
 use Bogofy\Admin\Settings;
+use Bogofy\Integrations\StringTranslation;
 use Bogofy\Models\Rule;
 use Bogofy\Models\RuleRepository;
 
@@ -160,8 +161,11 @@ class ProductPage {
 	 */
 	private function get_formatted_message( Rule $rule ) {
 		// Use custom template if set.
-		if ( ! empty( $rule->message_template ) ) {
-			return $this->parse_message_template( $rule->message_template, $rule );
+		// The template in the shopper's language when WPML or Polylang translated it.
+		$template = StringTranslation::translate( $rule );
+
+		if ( '' !== $template ) {
+			return $this->parse_message_template( $template, $rule );
 		}
 
 		// Generate default message based on rule type.

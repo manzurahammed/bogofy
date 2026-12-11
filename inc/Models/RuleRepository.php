@@ -183,7 +183,19 @@ class RuleRepository {
 
 		$this->flush_cache();
 
-		return $wpdb->insert_id;
+		$id = (int) $wpdb->insert_id;
+
+		/**
+		 * Fires after a rule is created or updated.
+		 *
+		 * @since 2.3.0
+		 *
+		 * @param int  $id   Rule ID.
+		 * @param Rule $rule Saved rule.
+		 */
+		do_action( 'bogofy_rule_saved', $id, $rule );
+
+		return $id;
 	}
 
 	/**
@@ -206,6 +218,11 @@ class RuleRepository {
 
 		$this->flush_cache();
 
+		if ( false !== $result ) {
+			/** This action is documented in inc/Models/RuleRepository.php */
+			do_action( 'bogofy_rule_saved', (int) $rule->id, $rule );
+		}
+
 		return false !== $result;
 	}
 
@@ -226,6 +243,17 @@ class RuleRepository {
 		);
 
 		$this->flush_cache();
+
+		if ( $result ) {
+			/**
+			 * Fires after a rule is deleted.
+			 *
+			 * @since 2.3.0
+			 *
+			 * @param int $id Rule ID.
+			 */
+			do_action( 'bogofy_rule_deleted', (int) $id );
+		}
 
 		return false !== $result;
 	}
@@ -317,6 +345,13 @@ class RuleRepository {
 		);
 
 		$this->flush_cache();
+
+		if ( $result ) {
+			foreach ( $ids as $id ) {
+				/** This action is documented in inc/Models/RuleRepository.php */
+				do_action( 'bogofy_rule_deleted', $id );
+			}
+		}
 
 		return $result;
 	}
