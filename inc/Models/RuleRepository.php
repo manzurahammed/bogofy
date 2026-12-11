@@ -174,7 +174,7 @@ class RuleRepository {
 		$result = $wpdb->insert(
 			$this->get_table(),
 			$rule->to_db_array(),
-			array( '%s', '%s', '%s', '%d', '%d', '%s', '%f', '%s', '%s', '%s', '%s', '%d', '%s', '%d', '%s', '%s', '%s' )
+			array( '%s', '%s', '%s', '%d', '%d', '%s', '%f', '%s', '%s', '%s', '%s', '%d', '%s', '%d', '%s', '%s', '%s', '%d', '%d' )
 		);
 
 		if ( false === $result ) {
@@ -200,7 +200,7 @@ class RuleRepository {
 			$this->get_table(),
 			$rule->to_db_array(),
 			array( 'id' => $rule->id ),
-			array( '%s', '%s', '%s', '%d', '%d', '%s', '%f', '%s', '%s', '%s', '%s', '%d', '%s', '%d', '%s', '%s', '%s' ),
+			array( '%s', '%s', '%s', '%d', '%d', '%s', '%f', '%s', '%s', '%s', '%s', '%d', '%s', '%d', '%s', '%s', '%s', '%d', '%d' ),
 			array( '%d' )
 		);
 
@@ -399,6 +399,8 @@ class RuleRepository {
 	/**
 	 * Get active rules for cart processing.
 	 *
+	 * Rules that reached their total usage limit are left out.
+	 *
 	 * @return array Array of Rule objects.
 	 */
 	public function get_active_rules() {
@@ -420,6 +422,7 @@ class RuleRepository {
 				WHERE status = %s
 				AND (start_date IS NULL OR start_date <= %s)
 				AND (end_date IS NULL OR end_date >= %s)
+				AND (usage_limit IS NULL OR orders_count < usage_limit)
 				ORDER BY priority ASC",
 				Rule::STATUS_ACTIVE,
 				$now,

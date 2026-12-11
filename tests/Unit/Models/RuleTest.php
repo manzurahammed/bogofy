@@ -450,4 +450,54 @@ class RuleTest extends TestCase {
 		$rule->conditions['exclude_sale_items'] = true;
 		$this->assertTrue( $rule->excludes_product( array( 6 ), array( 9 ), true ) );
 	}
+
+	/**
+	 * Usage limits round-trip; empty means unlimited.
+	 */
+	public function test_usage_limits_are_read_and_written() {
+		$rule = new Rule();
+		$this->assertNull( $rule->usage_limit );
+		$this->assertNull( $rule->usage_limit_per_customer );
+
+		$rule = Rule::from_db(
+			array(
+				'usage_limit'              => '100',
+				'usage_limit_per_customer' => null,
+			)
+		);
+		$this->assertSame( 100, $rule->usage_limit );
+		$this->assertNull( $rule->usage_limit_per_customer );
+
+		$rule = Rule::from_request(
+			array(
+				'usage_limit'              => '',
+				'usage_limit_per_customer' => '1',
+			)
+		);
+		$this->assertNull( $rule->usage_limit );
+		$this->assertSame( 1, $rule->usage_limit_per_customer );
+		$this->assertNull( $rule->to_db_array()['usage_limit'] );
+		$this->assertSame( 1, $rule->to_db_array()['usage_limit_per_customer'] );
+		$this->assertSame( 1, $rule->to_array()['usage_limit_per_customer'] );
+	}
+
+	/**
+	 * A limit, when set, must be at least 1.
+	 */
+	public function test_validate_rejects_limits_below_one() {
+		foreach ( array( 'usage_limit', 'usage_limit_per_customer' ) as $field ) {
+			foreach ( array( '-1', '0' ) as $value ) {
+				$rule = Rule::from_request(
+					array(
+						'title' => 'Rule',
+						$field  => $value,
+					)
+				);
+
+				$this->assertInstanceOf( \WP_Error::class, $rule->validate(), "$field = $value" );
+			}
+		}
+
+		$this->assertTrue( Rule::from_request( array( 'title' => 'Rule', 'usage_limit' => '5' ) )->validate() );
+	}
 }

@@ -134,6 +134,14 @@ if ( ! class_exists( 'WP_Error' ) ) {
 			}
 			return isset( $this->errors[ $code ] ) ? $this->errors[ $code ][0] : '';
 		}
+
+		public function get_error_codes() {
+			return array_keys( $this->errors );
+		}
+
+		public function add( $code, $message, $data = '' ) {
+			$this->errors[ $code ][] = $message;
+		}
 	}
 }
 

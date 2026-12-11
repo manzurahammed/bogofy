@@ -65,6 +65,8 @@ class Schema {
 			orders_count BIGINT(20) UNSIGNED NOT NULL DEFAULT 0,
 			revenue_total DECIMAL(12,2) NOT NULL DEFAULT 0.00,
 			conditions TEXT,
+			usage_limit INT(11) DEFAULT NULL,
+			usage_limit_per_customer INT(11) DEFAULT NULL,
 			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
 			updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 			PRIMARY KEY (id),
