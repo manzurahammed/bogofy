@@ -51,6 +51,8 @@ function bogo_uninstall_cleanup() {
 
 	// Clear scheduled hooks.
 	wp_clear_scheduled_hook( 'bogo_daily_cleanup' );
+	wp_clear_scheduled_hook( 'bogofy_schedule_check' );
+	delete_option( 'bogofy_schedule_last_check' );
 }
 
 // Run cleanup.

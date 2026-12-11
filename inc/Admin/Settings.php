@@ -36,6 +36,7 @@ class Settings {
 		'show_cart_nudges'           => true,
 		'cart_nudge_text'            => '',
 		'stack_with_coupons'         => true,
+		'notify_schedule_emails'     => false,
 	);
 
 	/**
@@ -134,6 +135,10 @@ class Settings {
 
 		if ( isset( $settings['stack_with_coupons'] ) ) {
 			$sanitized['stack_with_coupons'] = (bool) $settings['stack_with_coupons'];
+		}
+
+		if ( isset( $settings['notify_schedule_emails'] ) ) {
+			$sanitized['notify_schedule_emails'] = (bool) $settings['notify_schedule_emails'];
 		}
 
 		return $sanitized;
