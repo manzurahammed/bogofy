@@ -17,6 +17,7 @@ use Bogofy\Frontend\ProductPage;
 use Bogofy\Frontend\Assets;
 use Bogofy\Frontend\CartDisplay;
 use Bogofy\Frontend\CartNudges;
+use Bogofy\Frontend\OffersList;
 use Bogofy\Frontend\StoreApi;
 use Bogofy\Models\RuleRepository;
 use Bogofy\Orders\OrderTracker;
@@ -154,6 +155,13 @@ class Plugin {
 		);
 
 		$this->container->set(
+			OffersList::class,
+			function ( Container $c ) {
+				return new OffersList( $c->get( RuleRepository::class ), $c->get( ProductPage::class ) );
+			}
+		);
+
+		$this->container->set(
 			Assets::class,
 			function () {
 				return new Assets();
@@ -259,5 +267,9 @@ class Plugin {
 		$this->loader->register_action( 'woocommerce_single_product_summary', $product_page, 'display_bogo_message', 25 );
 		// Anchor the loop strip to the image base (after the thumbnail, before the title).
 		$this->loader->register_action( 'woocommerce_before_shop_loop_item_title', $product_page, 'display_bogo_badge', 15 );
+
+		// [bogofy_offers] shortcode and the Bogofy Offers block (also needed in the editor).
+		$offers_list = $this->container->get( OffersList::class );
+		$this->loader->register_action( 'init', $offers_list, 'register' );
 	}
 }

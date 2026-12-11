@@ -154,11 +154,14 @@ class ProductPage {
 	/**
 	 * Get formatted message for rule.
 	 *
+	 * The merchant's template when set, otherwise the default wording for the
+	 * rule's type. Also used by the offers list.
+	 *
 	 * @param Rule $rule Rule object.
 	 *
-	 * @return string
+	 * @return string May contain HTML from the merchant's template: pass it through wp_kses_post().
 	 */
-	private function get_formatted_message( Rule $rule ) {
+	public function get_formatted_message( Rule $rule ) {
 		// Use custom template if set.
 		if ( ! empty( $rule->message_template ) ) {
 			return $this->parse_message_template( $rule->message_template, $rule );
