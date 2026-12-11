@@ -128,13 +128,29 @@ class CartHandler {
 			return;
 		}
 
-		if ( $this->syncing ) {
-			return;
-		}
-
 		$cart = WC()->cart;
 
 		if ( ! $cart instanceof \WC_Cart ) {
+			return;
+		}
+
+		$this->sync_cart( $cart );
+	}
+
+	/**
+	 * Reconcile a cart's gift lines with the active rules.
+	 *
+	 * The work behind sync_free_items(), for any cart: the cart preview runs it
+	 * on a simulated cart so the shopper's cart is never touched.
+	 *
+	 * @since 2.3.0
+	 *
+	 * @param \WC_Cart $cart Cart object.
+	 *
+	 * @return void
+	 */
+	public function sync_cart( $cart ) {
+		if ( $this->syncing ) {
 			return;
 		}
 
