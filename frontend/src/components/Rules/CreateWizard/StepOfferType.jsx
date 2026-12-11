@@ -12,6 +12,10 @@ function StepOfferType({ formData, setFormData }) {
       // Discounted offers use a percentage; the rest give a free item.
       discount_type:
         ruleType === "buy_x_get_x_discounted" ? "percentage" : "free",
+      // A spend offer has no trigger product: every paid item counts.
+      ...(ruleType === "spend_get_gift"
+        ? { apply_to: "all_products", buy_quantity: 1 }
+        : {}),
     }));
 
   return (

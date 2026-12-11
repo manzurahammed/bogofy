@@ -64,6 +64,7 @@ class DiscountApplier implements DiscountApplierInterface {
 
 			case Rule::TYPE_BUY_X_GET_Y:
 			case Rule::TYPE_BUY_CAT_GET_FREE:
+			case Rule::TYPE_SPEND_GET_GIFT:
 				$this->sync_free_product( $cart, $rule, $eligible_items );
 				break;
 

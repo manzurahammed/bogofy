@@ -21,6 +21,7 @@ class Rule {
 	const TYPE_BUY_X_GET_Y            = 'buy_x_get_y';
 	const TYPE_BUY_CAT_GET_FREE       = 'buy_cat_get_free';
 	const TYPE_BUY_X_GET_X_DISCOUNTED = 'buy_x_get_x_discounted';
+	const TYPE_SPEND_GET_GIFT         = 'spend_get_gift';
 
 	/**
 	 * Discount types.
@@ -276,6 +277,16 @@ class Rule {
 		$rule->end_date         = ! empty( $data['end_date'] ) ? sanitize_text_field( $data['end_date'] ) : null;
 		$rule->conditions       = self::normalize_conditions( (array) ( $data['conditions'] ?? array() ) );
 
+		// A spend rule has no trigger product: every paid line counts toward
+		// its threshold (conditions.min_subtotal), except excluded products.
+		if ( self::TYPE_SPEND_GET_GIFT === $rule->rule_type ) {
+			$rule->apply_to        = self::APPLY_ALL_PRODUCTS;
+			$rule->buy_product_ids = array();
+			$rule->category_ids    = array();
+			$rule->buy_quantity    = 1;
+			$rule->discount_type   = self::DISCOUNT_FREE;
+		}
+
 		return $rule;
 	}
 
@@ -384,6 +395,7 @@ class Rule {
 			self::TYPE_BUY_X_GET_Y,
 			self::TYPE_BUY_CAT_GET_FREE,
 			self::TYPE_BUY_X_GET_X_DISCOUNTED,
+			self::TYPE_SPEND_GET_GIFT,
 		);
 
 		if ( ! in_array( $this->rule_type, $valid_types, true ) ) {
@@ -439,6 +451,16 @@ class Rule {
 
 		if ( $this->conditions['min_items'] < 0 ) {
 			return self::invalid( 'invalid_min_items', __( 'Minimum items cannot be negative.', 'bogofy' ) );
+		}
+
+		if ( self::TYPE_SPEND_GET_GIFT === $this->rule_type ) {
+			if ( $this->conditions['min_subtotal'] <= 0 ) {
+				return self::invalid( 'invalid_spend_threshold', __( 'Enter the amount customers must spend to get the gift.', 'bogofy' ) );
+			}
+
+			if ( empty( $this->free_product_ids ) ) {
+				return self::invalid( 'invalid_gift_products', __( 'Choose at least one gift product.', 'bogofy' ) );
+			}
 		}
 
 		return true;
@@ -579,8 +601,18 @@ class Rule {
 	 * @return bool
 	 */
 	public function offers_gift_choice() {
-		return in_array( $this->rule_type, array( self::TYPE_BUY_X_GET_Y, self::TYPE_BUY_CAT_GET_FREE ), true )
-			&& count( $this->gift_product_ids() ) > 1;
+		return $this->grants_gift_product() && count( $this->gift_product_ids() ) > 1;
+	}
+
+	/**
+	 * Whether the rule grants gifts from its own gift product list.
+	 *
+	 * @since 2.3.0
+	 *
+	 * @return bool
+	 */
+	public function grants_gift_product() {
+		return in_array( $this->rule_type, array( self::TYPE_BUY_X_GET_Y, self::TYPE_BUY_CAT_GET_FREE, self::TYPE_SPEND_GET_GIFT ), true );
 	}
 
 	/**
@@ -610,6 +642,7 @@ class Rule {
 			self::TYPE_BUY_X_GET_Y            => __( 'Buy X Get Y Free', 'bogofy' ),
 			self::TYPE_BUY_CAT_GET_FREE       => __( 'Buy from Category Get Free', 'bogofy' ),
 			self::TYPE_BUY_X_GET_X_DISCOUNTED => __( 'Buy X Get X Discounted', 'bogofy' ),
+			self::TYPE_SPEND_GET_GIFT         => __( 'Spend X Get a Gift', 'bogofy' ),
 		);
 
 		return $labels[ $this->rule_type ] ?? $this->rule_type;

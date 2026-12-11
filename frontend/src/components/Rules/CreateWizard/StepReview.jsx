@@ -44,6 +44,7 @@ function StepReview({
 }) {
   const isCategoryTrigger = formData.apply_to === "specific_categories";
   const isDiscounted = formData.rule_type === "buy_x_get_x_discounted";
+  const isSpend = formData.rule_type === "spend_get_gift";
   const conditions = formData.conditions || {};
   const excludedNames = [
     ...selectedExcludedProducts,
@@ -71,7 +72,11 @@ function StepReview({
             {/* translators: %d: quantity */}
             <span className="bogo-flow__node">
               <BoxIcon size={12} />{" "}
-              {sprintf(__("Buy %d", "bogofy"), formData.buy_quantity)}
+              {isSpend
+                ? /* translators: %s: amount to spend */
+                  sprintf(__("Spend %s", "bogofy"), conditions.min_subtotal)
+                : /* translators: %d: quantity */
+                  sprintf(__("Buy %d", "bogofy"), formData.buy_quantity)}
             </span>
             <span className="bogo-flow__arrow">→</span>
             {/* translators: %d: quantity */}
@@ -92,51 +97,63 @@ function StepReview({
           </div>
         </ReviewBlock>
 
-        <ReviewBlock
-          title={
-            isCategoryTrigger
-              ? __("Trigger categories", "bogofy")
-              : __("Trigger products", "bogofy")
-          }
-          step="2"
-        >
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-            {isCategoryTrigger && selectedCategories.length > 0 ? (
-              selectedCategories.map((c) => (
-                <span key={c.id} className="bogo-product-pill">
-                  <span className="bogo-thumb" />
-                  {c.name}
-                </span>
-              ))
-            ) : selectedBuyProducts.length > 0 ? (
-              selectedBuyProducts.map((p) => (
-                <span key={p.id} className="bogo-product-pill">
-                  <span className="bogo-thumb" />
-                  {p.name}
-                </span>
-              ))
-            ) : (
-              <span
-                style={{
-                  color: "var(--muted)",
-                  fontSize: 12,
-                }}
-              >
-                {__("Any product", "bogofy")}
-              </span>
-            )}
-          </div>
-          {/* translators: %d: minimum quantity */}
-          <div
-            style={{
-              color: "var(--muted)",
-              fontSize: 11.5,
-              marginTop: 8,
-            }}
+        {isSpend ? (
+          <ReviewBlock title={__("Spend threshold", "bogofy")} step="2">
+            <div style={{ fontWeight: 600, fontSize: 13 }}>
+              {sprintf(
+                /* translators: %s: amount to spend */
+                __("Cart subtotal of %s or more", "bogofy"),
+                conditions.min_subtotal,
+              )}
+            </div>
+          </ReviewBlock>
+        ) : (
+          <ReviewBlock
+            title={
+              isCategoryTrigger
+                ? __("Trigger categories", "bogofy")
+                : __("Trigger products", "bogofy")
+            }
+            step="2"
           >
-            {sprintf(__("Min. qty: %d", "bogofy"), formData.buy_quantity)}
-          </div>
-        </ReviewBlock>
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+              {isCategoryTrigger && selectedCategories.length > 0 ? (
+                selectedCategories.map((c) => (
+                  <span key={c.id} className="bogo-product-pill">
+                    <span className="bogo-thumb" />
+                    {c.name}
+                  </span>
+                ))
+              ) : selectedBuyProducts.length > 0 ? (
+                selectedBuyProducts.map((p) => (
+                  <span key={p.id} className="bogo-product-pill">
+                    <span className="bogo-thumb" />
+                    {p.name}
+                  </span>
+                ))
+              ) : (
+                <span
+                  style={{
+                    color: "var(--muted)",
+                    fontSize: 12,
+                  }}
+                >
+                  {__("Any product", "bogofy")}
+                </span>
+              )}
+            </div>
+            {/* translators: %d: minimum quantity */}
+            <div
+              style={{
+                color: "var(--muted)",
+                fontSize: 11.5,
+                marginTop: 8,
+              }}
+            >
+              {sprintf(__("Min. qty: %d", "bogofy"), formData.buy_quantity)}
+            </div>
+          </ReviewBlock>
+        )}
         <ReviewBlock title={__("Gift products", "bogofy")} step="2">
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
             {selectedFreeProducts.length > 0 ? (
@@ -189,15 +206,17 @@ function StepReview({
 
         <ReviewBlock title={__("Cart conditions", "bogofy")} step="3">
           <div style={{ color: "var(--muted)", fontSize: 12, lineHeight: 1.6 }}>
-            <div>
-              {Number(conditions.min_subtotal) > 0
-                ? /* translators: %s: minimum cart subtotal */
-                  sprintf(
-                    __("Min. subtotal: %s", "bogofy"),
-                    conditions.min_subtotal,
-                  )
-                : __("Min. subtotal: none", "bogofy")}
-            </div>
+            {!isSpend && (
+              <div>
+                {Number(conditions.min_subtotal) > 0
+                  ? /* translators: %s: minimum cart subtotal */
+                    sprintf(
+                      __("Min. subtotal: %s", "bogofy"),
+                      conditions.min_subtotal,
+                    )
+                  : __("Min. subtotal: none", "bogofy")}
+              </div>
+            )}
             <div>
               {Number(conditions.min_items) > 0
                 ? /* translators: %s: minimum number of items */

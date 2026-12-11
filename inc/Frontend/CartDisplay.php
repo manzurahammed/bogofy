@@ -81,15 +81,7 @@ class CartDisplay {
 			);
 		}
 
-		$trigger = $rule ? $this->get_trigger_label( $rule ) : '';
-
-		$notes[] = $trigger
-			? sprintf(
-				/* translators: %s: trigger product/category name */
-				esc_html__( '🔒 Quantity linked to your %s · removed if that item goes', 'bogofy' ),
-				'<strong>' . esc_html( $trigger ) . '</strong>'
-			)
-			: esc_html__( '🔒 Auto-added gift · removed if the qualifying item is removed', 'bogofy' );
+		$notes[] = $this->get_link_note( $rule );
 
 		$item_data[] = array(
 			'key'     => '',
@@ -195,6 +187,33 @@ class CartDisplay {
 			),
 			self::SWITCH_GIFT_NONCE
 		);
+	}
+
+	/**
+	 * The note saying what keeps the gift in the cart.
+	 *
+	 * @param Rule|null $rule Rule that granted the gift.
+	 *
+	 * @return string HTML.
+	 */
+	private function get_link_note( $rule ) {
+		if ( $rule && Rule::TYPE_SPEND_GET_GIFT === $rule->rule_type ) {
+			return sprintf(
+				/* translators: %s: amount to spend */
+				esc_html__( '🔒 For orders over %s · removed if the subtotal drops below', 'bogofy' ),
+				'<strong>' . esc_html( ProductPage::spend_amount( $rule ) ) . '</strong>'
+			);
+		}
+
+		$trigger = $rule ? $this->get_trigger_label( $rule ) : '';
+
+		return $trigger
+			? sprintf(
+				/* translators: %s: trigger product/category name */
+				esc_html__( '🔒 Quantity linked to your %s · removed if that item goes', 'bogofy' ),
+				'<strong>' . esc_html( $trigger ) . '</strong>'
+			)
+			: esc_html__( '🔒 Auto-added gift · removed if the qualifying item is removed', 'bogofy' );
 	}
 
 	/**
