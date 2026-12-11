@@ -19,7 +19,7 @@ class Migrator {
 	 *
 	 * @var string
 	 */
-	const DB_VERSION = '1.2.0';
+	const DB_VERSION = '1.6.0';
 
 	/**
 	 * Option name for storing DB version.
@@ -65,7 +65,22 @@ class Migrator {
 			self::migrate_to_1_2_0();
 		}
 
+		// Migration 1.6.0 - Add the bogo_rule_stats table for daily per-rule stats.
+		// Versions 1.3.0 to 1.5.0 belong to other pending changes; dbDelta makes each step idempotent.
+		if ( version_compare( $from_version, '1.6.0', '<' ) ) {
+			self::migrate_to_1_6_0();
+		}
+
 		// Future migrations can be added here.
+	}
+
+	/**
+	 * Migration to 1.6.0: create the daily per-rule stats table.
+	 *
+	 * @return void
+	 */
+	private static function migrate_to_1_6_0() {
+		Schema::create_tables();
 	}
 
 	/**

@@ -104,6 +104,22 @@ namespace Bogofy\Tests\Unit\Orders {
 	}
 
 	/**
+	 * Daily stats double that records the calls.
+	 */
+	class FakeDaily extends \Bogofy\Models\RuleStatsRepository {
+		public $added   = array();
+		public $removed = array();
+
+		public function add( $rule_id, $date, $revenue ) {
+			$this->added[] = array( (int) $rule_id, $date, (float) $revenue );
+		}
+
+		public function remove( $rule_id, $date, $revenue ) {
+			$this->removed[] = array( (int) $rule_id, $date, (float) $revenue );
+		}
+	}
+
+	/**
 	 * Class OrderTrackerTest
 	 */
 	class OrderTrackerTest extends TestCase {
@@ -251,12 +267,14 @@ namespace Bogofy\Tests\Unit\Orders {
 			$repo    = new FakeRepo();
 			$tracker = new OrderTracker( $repo );
 
+			\Brain\Monkey\Functions\when( 'current_time' )->justReturn( '2026-12-11' );
+
 			$tracker->on_status_changed( 1, 'processing', 'completed', $order );
 
 			$this->assertCount( 2, $repo->added );
 			$this->assertContains( array( 4, 50.0 ), $repo->added );
 			$this->assertContains( array( 7, 10.0 ), $repo->added );
-			$this->assertSame( 1, $order->get_meta( OrderTracker::RECORDED_META ) );
+			$this->assertSame( '2026-12-11', $order->get_meta( OrderTracker::RECORDED_META ) );
 		}
 
 		/**
@@ -302,6 +320,60 @@ namespace Bogofy\Tests\Unit\Orders {
 			$tracker->on_status_changed( 1, 'completed', 'cancelled', $order );
 
 			$this->assertCount( 0, $repo->removed );
+		}
+
+		/**
+		 * Completing an order also adds each rule's revenue to today's daily row.
+		 */
+		public function test_records_daily_stats_on_completed() {
+			$order        = new \WC_Order();
+			$order->items = array(
+				$this->stamped_item( 4, 25.0, 2 ),
+				$this->stamped_item( 7, 10.0, 1 ),
+			);
+			$daily = new FakeDaily();
+			\Brain\Monkey\Functions\when( 'current_time' )->justReturn( '2026-12-11' );
+
+			( new OrderTracker( new FakeRepo(), $daily ) )->on_status_changed( 1, 'processing', 'completed', $order );
+
+			$this->assertSame(
+				array(
+					array( 4, '2026-12-11', 50.0 ),
+					array( 7, '2026-12-11', 10.0 ),
+				),
+				$daily->added
+			);
+		}
+
+		/**
+		 * A rollback comes off the day the order was recorded on, not today.
+		 */
+		public function test_daily_rollback_uses_the_recorded_day() {
+			$order        = new \WC_Order();
+			$order->items = array( $this->stamped_item( 4, 25.0, 2 ) );
+			$order->meta[ OrderTracker::RECORDED_META ] = '2026-12-01';
+			$daily = new FakeDaily();
+			\Brain\Monkey\Functions\when( 'current_time' )->justReturn( '2026-12-11' );
+
+			( new OrderTracker( new FakeRepo(), $daily ) )->on_status_changed( 1, 'completed', 'refunded', $order );
+
+			$this->assertSame( array( array( 4, '2026-12-01', 50.0 ) ), $daily->removed );
+		}
+
+		/**
+		 * An order recorded before daily stats (meta `1`, no dates) only rolls back the totals.
+		 */
+		public function test_legacy_rollback_without_a_date_skips_daily() {
+			$order        = new \WC_Order();
+			$order->items = array( $this->stamped_item( 4, 25.0, 2 ) );
+			$order->meta[ OrderTracker::RECORDED_META ] = 1;
+			$repo  = new FakeRepo();
+			$daily = new FakeDaily();
+
+			( new OrderTracker( $repo, $daily ) )->on_status_changed( 1, 'completed', 'refunded', $order );
+
+			$this->assertSame( array( array( 4, 50.0 ) ), $repo->removed );
+			$this->assertSame( array(), $daily->removed );
 		}
 	}
 }

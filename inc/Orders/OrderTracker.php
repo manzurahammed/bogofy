@@ -9,6 +9,7 @@ namespace Bogofy\Orders;
 
 use Bogofy\Cart\CartHandler;
 use Bogofy\Models\RuleRepository;
+use Bogofy\Models\RuleStatsRepository;
 
 /**
  * Class OrderTracker
@@ -39,7 +40,9 @@ class OrderTracker {
 	const GIFT_CHOICE_ITEM_META = CartHandler::BOGO_GIFT_CHOICE_KEY;
 
 	/**
-	 * Order meta flag marking that stats have been recorded for the order.
+	 * Order meta marking that stats have been recorded for the order: the
+	 * store-local day (Y-m-d) they were added to, or `1` for orders recorded
+	 * before daily stats existed.
 	 *
 	 * @var string
 	 */
@@ -53,12 +56,21 @@ class OrderTracker {
 	private $rules;
 
 	/**
+	 * Daily per-rule stats; none are kept without it.
+	 *
+	 * @var RuleStatsRepository|null
+	 */
+	private $daily;
+
+	/**
 	 * Constructor.
 	 *
-	 * @param RuleRepository $rules Rule repository.
+	 * @param RuleRepository           $rules Rule repository.
+	 * @param RuleStatsRepository|null $daily Daily per-rule stats.
 	 */
-	public function __construct( RuleRepository $rules ) {
+	public function __construct( RuleRepository $rules, ?RuleStatsRepository $daily = null ) {
 		$this->rules = $rules;
+		$this->daily = $daily;
 	}
 
 	/**
@@ -161,11 +173,19 @@ class OrderTracker {
 			return;
 		}
 
+		// The store-local day the order counts towards; kept in the guard meta so
+		// a later rollback comes off the same day.
+		$day = current_time( 'Y-m-d' );
+
 		foreach ( $revenue as $rule_id => $amount ) {
 			$this->rules->add_order_stats( (int) $rule_id, (float) $amount );
+
+			if ( $this->daily ) {
+				$this->daily->add( (int) $rule_id, $day, (float) $amount );
+			}
 		}
 
-		$order->update_meta_data( self::RECORDED_META, 1 );
+		$order->update_meta_data( self::RECORDED_META, $day );
 		$order->save();
 	}
 
@@ -186,11 +206,45 @@ class OrderTracker {
 			return;
 		}
 
+		$day = $this->recorded_day( $order );
+
 		foreach ( $this->revenue_by_rule( $order ) as $rule_id => $amount ) {
 			$this->rules->remove_order_stats( (int) $rule_id, (float) $amount );
+
+			if ( $this->daily && $day ) {
+				$this->daily->remove( (int) $rule_id, $day, (float) $amount );
+			}
 		}
 
 		$order->delete_meta_data( self::RECORDED_META );
 		$order->save();
+	}
+
+	/**
+	 * The store-local day an order's stats were added to.
+	 *
+	 * Orders recorded before daily stats stored `1` in the guard meta; for those
+	 * the day is read from the order's completion, payment or creation date.
+	 *
+	 * @param \WC_Order $order Order object.
+	 *
+	 * @return string|null Y-m-d, or null when unknown.
+	 */
+	private function recorded_day( $order ) {
+		$recorded = (string) $order->get_meta( self::RECORDED_META );
+
+		if ( preg_match( '/^\d{4}-\d{2}-\d{2}$/', $recorded ) ) {
+			return $recorded;
+		}
+
+		foreach ( array( 'get_date_completed', 'get_date_paid', 'get_date_created' ) as $getter ) {
+			$date = method_exists( $order, $getter ) ? $order->$getter() : null;
+
+			if ( $date instanceof \WC_DateTime ) {
+				return $date->date( 'Y-m-d' );
+			}
+		}
+
+		return null;
 	}
 }
