@@ -80,4 +80,27 @@ class ProductPageTest extends TestCase {
 			'discounted' => array( Rule::TYPE_BUY_X_GET_X_DISCOUNTED, 20, '20% off' ),
 		);
 	}
+
+	/**
+	 * A WPML-translated template is used, with its placeholders still filled in.
+	 */
+	public function test_translated_message_template_is_used() {
+		do_action( 'wpml_loaded' );
+		\Brain\Monkey\Filters\expectApplied( 'wpml_translate_single_string' )
+			->once()
+			->with( 'Buy {buy_qty}, get {free_qty} free', 'Bogofy', 'Rule 9 message' )
+			->andReturn( 'Compra {buy_qty}, llévate {free_qty} gratis' );
+
+		$rule                   = new Rule();
+		$rule->id               = 9;
+		$rule->buy_quantity     = 2;
+		$rule->free_quantity    = 1;
+		$rule->message_template = 'Buy {buy_qty}, get {free_qty} free';
+
+		$page   = new ProductPage( $this->createMock( \Bogofy\Models\RuleRepository::class ) );
+		$method = new \ReflectionMethod( ProductPage::class, 'get_formatted_message' );
+		$method->setAccessible( true );
+
+		$this->assertSame( 'Compra 2, llévate 1 gratis', $method->invoke( $page, $rule ) );
+	}
 }
