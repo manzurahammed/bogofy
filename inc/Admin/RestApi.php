@@ -9,6 +9,7 @@ namespace Bogofy\Admin;
 
 use Bogofy\Models\Rule;
 use Bogofy\Models\RuleRepository;
+use Bogofy\Models\RuleStatsRepository;
 use WP_REST_Request;
 use WP_REST_Response;
 use WP_REST_Server;
@@ -36,12 +37,21 @@ class RestApi {
 	private $repository;
 
 	/**
+	 * Daily per-rule stats.
+	 *
+	 * @var RuleStatsRepository
+	 */
+	private $daily_stats;
+
+	/**
 	 * Constructor.
 	 *
-	 * @param RuleRepository $repository Rule repository.
+	 * @param RuleRepository           $repository Rule repository.
+	 * @param RuleStatsRepository|null $daily_stats Daily per-rule stats; a default one is built when omitted.
 	 */
-	public function __construct( RuleRepository $repository ) {
-		$this->repository = $repository;
+	public function __construct( RuleRepository $repository, ?RuleStatsRepository $daily_stats = null ) {
+		$this->repository  = $repository;
+		$this->daily_stats = $daily_stats ? $daily_stats : new RuleStatsRepository();
 	}
 
 	/**
@@ -154,6 +164,27 @@ class RestApi {
 					'methods'             => WP_REST_Server::READABLE,
 					'callback'            => array( $this, 'get_stats' ),
 					'permission_callback' => array( $this, 'check_permission' ),
+				),
+			)
+		);
+
+		// Rule performance over time (dashboard trend chart).
+		register_rest_route(
+			self::NAMESPACE,
+			'/stats/trends',
+			array(
+				array(
+					'methods'             => WP_REST_Server::READABLE,
+					'callback'            => array( $this, 'get_stats_trends' ),
+					'permission_callback' => array( $this, 'check_permission' ),
+					'args'                => array(
+						'days' => array(
+							'required' => false,
+							'default'  => 30,
+							'type'     => 'integer',
+							'enum'     => RuleStatsRepository::RANGES,
+						),
+					),
 				),
 			)
 		);
@@ -604,6 +635,41 @@ class RestApi {
 				'total_rules'    => $total_rules,
 				'bogo_orders'    => $totals['orders'],
 				'total_discount' => $totals['revenue'],
+			),
+			200
+		);
+	}
+
+	/**
+	 * Orders and revenue per day for the last N days, and the top rules in that range.
+	 *
+	 * Days are store-local and end today. History starts when daily stats were
+	 * added; earlier orders are only in the all-time totals.
+	 *
+	 * @since 2.3.0
+	 *
+	 * @param WP_REST_Request $request Request with `days`: 7, 30 or 90.
+	 *
+	 * @return WP_REST_Response
+	 */
+	public function get_stats_trends( WP_REST_Request $request ) {
+		$days   = (int) $request->get_param( 'days' );
+		$days   = in_array( $days, RuleStatsRepository::RANGES, true ) ? $days : 30;
+		$to     = current_time( 'Y-m-d' );
+		$from   = RuleStatsRepository::add_days( $to, 1 - $days );
+		$series = $this->daily_stats->get_daily( $from, $days );
+
+		return new WP_REST_Response(
+			array(
+				'days'      => $days,
+				'from'      => $from,
+				'to'        => $to,
+				'series'    => $series,
+				'totals'    => array(
+					'orders'  => array_sum( array_column( $series, 'orders' ) ),
+					'revenue' => round( array_sum( array_column( $series, 'revenue' ) ), 2 ),
+				),
+				'top_rules' => $this->daily_stats->get_top_rules( $from, $days, 5 ),
 			),
 			200
 		);

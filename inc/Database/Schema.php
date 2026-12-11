@@ -22,6 +22,13 @@ class Schema {
 	const RULES_TABLE = 'bogo_rules';
 
 	/**
+	 * Daily per-rule stats table name (without prefix).
+	 *
+	 * @var string
+	 */
+	const STATS_TABLE = 'bogo_rule_stats';
+
+	/**
 	 * Get the full table name with prefix.
 	 *
 	 * @param string $table Table name without prefix.
@@ -74,8 +81,21 @@ class Schema {
 			KEY idx_rule_type (rule_type)
 		) {$charset_collate};";
 
+		$stats_table = self::get_table_name( self::STATS_TABLE );
+
+		// One row per rule per store-local day: orders completed and their base-price revenue.
+		$stats_sql = "CREATE TABLE {$stats_table} (
+			rule_id BIGINT(20) UNSIGNED NOT NULL,
+			stat_date DATE NOT NULL,
+			orders BIGINT(20) UNSIGNED NOT NULL DEFAULT 0,
+			revenue DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+			PRIMARY KEY  (rule_id,stat_date),
+			KEY idx_stat_date (stat_date)
+		) {$charset_collate};";
+
 		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
 		dbDelta( $sql );
+		dbDelta( $stats_sql );
 	}
 
 	/**
@@ -86,9 +106,11 @@ class Schema {
 	public static function drop_tables() {
 		global $wpdb;
 
-		$table_name = self::get_table_name( self::RULES_TABLE );
+		foreach ( array( self::RULES_TABLE, self::STATS_TABLE ) as $table ) {
+			$table_name = self::get_table_name( $table );
 
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$wpdb->query( "DROP TABLE IF EXISTS {$table_name}" );
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$wpdb->query( "DROP TABLE IF EXISTS {$table_name}" );
+		}
 	}
 }
