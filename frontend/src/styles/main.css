@@ -1285,6 +1285,59 @@
   color: var(--ink);
 }
 
+/* ── Rule export / import ── */
+.bogo-admin .bogo-rule__select {
+  margin: 0;
+  accent-color: var(--accent-ink);
+}
+
+.bogo-admin .bogo-transfer__file {
+  display: none;
+}
+
+.bogo-admin .bogo-transfer__summary {
+  margin: 0 0 12px;
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.bogo-admin .bogo-transfer__heading {
+  margin: 16px 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.bogo-admin .bogo-transfer__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bogo-admin .bogo-transfer__item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 6px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+.bogo-admin .bogo-transfer__item--warning {
+  background: #fffbeb;
+  color: #b45309;
+}
+
+.bogo-admin .bogo-transfer__item--error {
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.bogo-admin .bogo-transfer__detail {
+  font-size: 12px;
+}
+
 /* ── Chart grid ── */
 .bogo-admin .bogo-chart-grid {
   display: grid;

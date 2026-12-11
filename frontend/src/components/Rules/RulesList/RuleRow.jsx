@@ -115,13 +115,34 @@ function StatColumn({ label, value }) {
   );
 }
 
-function RuleRow({ rule, onEdit, onDuplicate, onDelete, onToggle }) {
+function RuleRow({
+  rule,
+  onEdit,
+  onDuplicate,
+  onDelete,
+  onToggle,
+  selected = false,
+  onSelect,
+}) {
   const { statusClass, statusLabel, meta, isActive } = getRuleState(rule);
 
   return (
     <div className="bogo-rule">
       <div className="bogo-col">
         <div className="bogo-row" style={{ gap: 8 }}>
+          {onSelect && (
+            <input
+              type="checkbox"
+              className="bogo-rule__select"
+              checked={selected}
+              onChange={() => onSelect(rule.id)}
+              aria-label={sprintf(
+                /* translators: %s: rule title */
+                __("Select %s", "bogofy"),
+                rule.title,
+              )}
+            />
+          )}
           <span className="bogo-rule__name">{rule.title}</span>
           <span
             style={{
