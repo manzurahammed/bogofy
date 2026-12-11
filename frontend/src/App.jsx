@@ -5,6 +5,7 @@ import CreateRulePage from "./pages/CreateRulePage";
 import EditRulePage from "./pages/EditRulePage";
 import SettingsPage from "./pages/SettingsPage";
 import HelpPage from "./pages/HelpPage";
+import CalendarPage from "./pages/CalendarPage";
 import { NotificationProvider } from "./hooks/useNotification";
 
 function App() {
@@ -27,6 +28,8 @@ function App() {
         return <RulesPage />;
       case "settings":
         return <SettingsPage />;
+      case "calendar":
+        return <CalendarPage />;
       case "help":
         return <HelpPage />;
       case "dashboard":

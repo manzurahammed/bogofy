@@ -9,6 +9,7 @@ namespace Bogofy\Core;
 
 use Bogofy\Admin\Admin;
 use Bogofy\Admin\RestApi;
+use Bogofy\Admin\ScheduleNotifier;
 use Bogofy\Cart\CartHandler;
 use Bogofy\Cart\DiscountApplier;
 use Bogofy\Cart\EligibilityChecker;
@@ -154,6 +155,13 @@ class Plugin {
 		);
 
 		$this->container->set(
+			ScheduleNotifier::class,
+			function ( Container $c ) {
+				return new ScheduleNotifier( $c->get( RuleRepository::class ) );
+			}
+		);
+
+		$this->container->set(
 			Assets::class,
 			function () {
 				return new Assets();
@@ -200,6 +208,11 @@ class Plugin {
 		// REST API.
 		$rest_api = $this->container->get( RestApi::class );
 		$this->loader->register_action( 'rest_api_init', $rest_api, 'register_routes' );
+
+		// Hourly check that emails the admin when scheduled rules start or end (setting, off by default).
+		$schedule_notifier = $this->container->get( ScheduleNotifier::class );
+		$this->loader->register_action( 'init', $schedule_notifier, 'schedule' );
+		$this->loader->register_action( ScheduleNotifier::CRON_HOOK, $schedule_notifier, 'check' );
 	}
 
 	/**

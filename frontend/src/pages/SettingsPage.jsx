@@ -8,6 +8,7 @@ import { CheckIcon } from "../components/Icons";
 import StorefrontBadgesSection from "../components/Settings/StorefrontBadgesSection";
 import CartMessagingSection from "../components/Settings/CartMessagingSection";
 import DiscountBehaviorSection from "../components/Settings/DiscountBehaviorSection";
+import NotificationsSection from "../components/Settings/NotificationsSection";
 import SettingsPreview from "../components/Settings/SettingsPreview";
 
 function SettingsPage() {
@@ -26,6 +27,7 @@ function SettingsPage() {
     show_cart_nudges: true,
     cart_nudge_text: "",
     stack_with_coupons: true,
+    notify_schedule_emails: false,
   });
 
   useEffect(() => {
@@ -131,6 +133,7 @@ function SettingsPage() {
             onChange={handleChange}
           />
           <DiscountBehaviorSection formData={formData} onToggle={handleToggle} />
+          <NotificationsSection formData={formData} onToggle={handleToggle} />
           <SettingsPreview formData={formData} />
         </form>
       </div>
