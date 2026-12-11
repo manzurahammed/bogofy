@@ -415,6 +415,23 @@ namespace Bogofy\Tests\Unit\Frontend {
 		}
 
 		/**
+		 * Rules an applying exclusive rule suppresses are not advertised.
+		 */
+		public function test_no_message_for_rules_an_exclusive_rule_suppresses() {
+			$exclusive               = $this->rule();
+			$exclusive->id           = 1;
+			$exclusive->priority     = 5;
+			$exclusive->buy_quantity = 1;
+			$exclusive->exclusive    = true;
+
+			$lower           = $this->rule();
+			$lower->id       = 2;
+			$lower->priority = 10;
+
+			$this->assertSame( array(), $this->nudges( $exclusive, $lower )->get_messages( $this->cart( 1 ) ) );
+		}
+
+		/**
 		 * A custom template supports the {remaining} and {free_qty} placeholders.
 		 */
 		public function test_custom_template_placeholders() {

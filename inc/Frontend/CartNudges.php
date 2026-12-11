@@ -10,6 +10,7 @@ namespace Bogofy\Frontend;
 use Bogofy\Admin\Settings;
 use Bogofy\Cart\CartHandler;
 use Bogofy\Cart\DiscountApplier;
+use Bogofy\Cart\RuleStack;
 use Bogofy\Cart\Contracts\EligibilityCheckerInterface;
 use Bogofy\Cart\Contracts\FreeItemManagerInterface;
 use Bogofy\Models\Rule;
@@ -84,27 +85,16 @@ class CartNudges {
 			return array();
 		}
 
-		$rules = $this->repository->get_active_rules();
-
-		// Same order the pricing code uses, so overlap is judged the same way.
-		usort(
-			$rules,
-			static function ( $a, $b ) {
-				return (int) $a->priority <=> (int) $b->priority;
-			}
-		);
+		// The rules pricing puts in effect, in the order it applies them: a rule
+		// pricing vetoes, or an exclusive rule suppresses, must not be advertised.
+		$stack = ( new RuleStack( $this->eligibility_checker ) )->resolve( $cart, $this->repository->get_active_rules() );
 
 		$messages = array();
 		$claimed  = array();
 
-		foreach ( $rules as $rule ) {
-			$eligible_items = $this->eligibility_checker->get_eligible_items( $cart, $rule );
-
-			// A rule pricing vetoes must not be advertised. Documented in
-			// CartHandler::is_rule_eligible().
-			if ( ! apply_filters( 'bogofy_rule_is_eligible', ! empty( $eligible_items ), $rule, $cart ) ) {
-				continue;
-			}
+		foreach ( $stack['in_effect'] as $entry ) {
+			$rule           = $entry['rule'];
+			$eligible_items = $entry['items'];
 
 			// A discounted line goes to the highest-priority rule only, so a lower
 			// rule sharing any of its lines would never deliver what it advertises.

@@ -43,6 +43,7 @@ export const defaultData = {
   max_free_qty: "",
   message_template: "",
   priority: 10,
+  exclusive: false,
   start_date: "",
   end_date: "",
   conditions: emptyConditions,
