@@ -19,8 +19,9 @@ use Bogofy\Models\RuleRepository;
  * Class CartNudges
  *
  * Tells shoppers how many more qualifying items unlock the next free or
- * discounted item. Messages are plain text: the classic cart escapes them on
- * output and the block cart receives them through the Store API.
+ * discounted item, or how much more to spend when a rule's minimum subtotal
+ * or item count is not met yet. Messages are plain text: the classic cart
+ * escapes them on output and the block cart receives them through the Store API.
  *
  * @since 2.2.0
  */
@@ -98,7 +99,12 @@ class CartNudges {
 		$claimed  = array();
 
 		foreach ( $rules as $rule ) {
-			$eligible_items = $this->eligibility_checker->get_eligible_items( $cart, $rule );
+			// Below the rule's minimums nothing is eligible yet, so nudge with the
+			// items it targets and say what the cart is still missing.
+			$below_minimums = ! $this->eligibility_checker->meets_cart_minimums( $cart, $rule );
+			$eligible_items = $below_minimums
+				? $this->eligibility_checker->get_qualifying_items( $cart, $rule )
+				: $this->eligibility_checker->get_eligible_items( $cart, $rule );
 
 			// A rule pricing vetoes must not be advertised. Documented in
 			// CartHandler::is_rule_eligible().
@@ -118,11 +124,13 @@ class CartNudges {
 				$claimed = array_merge( $claimed, $keys );
 			}
 
-			$unlock   = $this->eligibility_checker->get_next_unlock( $eligible_items, $rule );
+			$unlock   = $below_minimums
+				? $this->eligibility_checker->get_minimum_unlock( $cart, $eligible_items, $rule )
+				: $this->eligibility_checker->get_next_unlock( $eligible_items, $rule );
 			$free_qty = $unlock ? $this->deliverable_reward( $cart, $rule, $eligible_items, $unlock ) : 0;
 
 			if ( $free_qty > 0 ) {
-				$messages[] = $this->format_message( $rule, $unlock['remaining'], $free_qty );
+				$messages[] = $this->format_message( $rule, $unlock['remaining'], $free_qty, $unlock['spend'] ?? 0.0 );
 			}
 		}
 
@@ -131,6 +139,9 @@ class CartNudges {
 
 	/**
 	 * How many of the next set's reward units the store could actually grant.
+	 *
+	 * Below a rule's minimums the "next set" is the whole reward the cart would
+	 * earn, since the rule grants nothing yet.
 	 *
 	 * Mirrors the gift code, so a nudge never promises more than the cart will
 	 * receive. The shopper is assumed to add more of the cheapest qualifying
@@ -364,19 +375,21 @@ class CartNudges {
 	 * Fill the nudge template for a rule.
 	 *
 	 * Uses the merchant's custom text when set, otherwise a translatable default.
+	 * A nudge with an amount to spend always uses the default, since the custom
+	 * text has no placeholder for the amount.
 	 *
-	 * @param Rule $rule      Rule object.
-	 * @param int  $remaining Qualifying items still needed.
-	 * @param int  $free_qty  Items the next set unlocks.
+	 * @param Rule  $rule      Rule object.
+	 * @param int   $remaining Qualifying items still needed.
+	 * @param int   $free_qty  Items the next set unlocks.
+	 * @param float $spend     Amount still to spend after those items, for a rule's minimum subtotal.
 	 *
 	 * @return string
 	 */
-	private function format_message( Rule $rule, $remaining, $free_qty ) {
-		$template = (string) Settings::get( 'cart_nudge_text' );
+	private function format_message( Rule $rule, $remaining, $free_qty, $spend = 0.0 ) {
+		$is_discount = Rule::TYPE_BUY_X_GET_X_DISCOUNTED === $rule->rule_type || Rule::DISCOUNT_FREE !== $rule->discount_type;
+		$template    = $spend > 0 ? $this->spend_template( $is_discount, $remaining ) : (string) Settings::get( 'cart_nudge_text' );
 
 		if ( '' === $template ) {
-			$is_discount = Rule::TYPE_BUY_X_GET_X_DISCOUNTED === $rule->rule_type || Rule::DISCOUNT_FREE !== $rule->discount_type;
-
 			$template = $is_discount
 				/* translators: {remaining}: items still needed, {free_qty}: discounted items unlocked, {discount}: discount percentage. Keep the placeholders as-is. */
 				? _n( 'Add {remaining} more item to get {free_qty} at {discount}% off!', 'Add {remaining} more items to get {free_qty} at {discount}% off!', $remaining, 'bogofy' )
@@ -388,8 +401,55 @@ class CartNudges {
 			'{remaining}' => (int) $remaining,
 			'{free_qty}'  => (int) $free_qty,
 			'{discount}'  => (float) $rule->discount_value,
+			'{amount}'    => $this->format_amount( $spend ),
 		);
 
 		return str_replace( array_keys( $replacements ), array_values( $replacements ), $template );
+	}
+
+	/**
+	 * The default template for a nudge with an amount left to spend.
+	 *
+	 * @param bool $is_discount Whether the rule discounts rather than gives free items.
+	 * @param int  $remaining   Qualifying items still needed first; 0 for none.
+	 *
+	 * @return string
+	 */
+	private function spend_template( $is_discount, $remaining ) {
+		if ( $remaining < 1 ) {
+			return $is_discount
+				/* translators: {amount}: amount still to spend, {free_qty}: discounted items unlocked, {discount}: discount percentage. Keep the placeholders as-is. */
+				? __( 'Spend {amount} more to get {free_qty} at {discount}% off!', 'bogofy' )
+				/* translators: {amount}: amount still to spend, {free_qty}: free items unlocked. Keep the placeholders as-is. */
+				: __( 'Spend {amount} more to get {free_qty} free!', 'bogofy' );
+		}
+
+		return $is_discount
+			/* translators: {remaining}: items still needed, {amount}: amount still to spend after them, {free_qty}: discounted items unlocked, {discount}: discount percentage. Keep the placeholders as-is. */
+			? _n( 'Add {remaining} more item, then spend {amount} more, to get {free_qty} at {discount}% off!', 'Add {remaining} more items, then spend {amount} more, to get {free_qty} at {discount}% off!', $remaining, 'bogofy' )
+			/* translators: {remaining}: items still needed, {amount}: amount still to spend after them, {free_qty}: free items unlocked. Keep the placeholders as-is. */
+			: _n( 'Add {remaining} more item, then spend {amount} more, to get {free_qty} free!', 'Add {remaining} more items, then spend {amount} more, to get {free_qty} free!', $remaining, 'bogofy' );
+	}
+
+	/**
+	 * An amount as plain text in the store's currency format.
+	 *
+	 * Messages are plain text for both carts, so wc_price()'s markup and
+	 * entities are reduced to the characters they show. Some symbols carry
+	 * their own space (WooCommerce's taka is "&#2547;&nbsp;"), which is trimmed
+	 * so the message's own spacing applies.
+	 *
+	 * @param float $amount Amount.
+	 *
+	 * @return string
+	 */
+	private function format_amount( $amount ) {
+		if ( $amount <= 0 ) {
+			return '';
+		}
+
+		$text = html_entity_decode( wp_strip_all_tags( wc_price( $amount ) ), ENT_QUOTES, 'UTF-8' );
+
+		return (string) preg_replace( '/^[\s\x{00A0}]+|[\s\x{00A0}]+$/u', '', $text );
 	}
 }

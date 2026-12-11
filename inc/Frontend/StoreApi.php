@@ -242,7 +242,7 @@ class StoreApi {
 				'readonly'    => true,
 			),
 			'nudges'                      => array(
-				'description' => __( 'Plain-text "add N more" messages for partly met rules.', 'bogofy' ),
+				'description' => __( 'Plain-text "add N more" or "spend X more" messages for partly met rules.', 'bogofy' ),
 				'type'        => 'array',
 				'items'       => array( 'type' => 'string' ),
 				'readonly'    => true,
