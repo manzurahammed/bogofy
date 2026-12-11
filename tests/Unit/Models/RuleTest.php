@@ -450,4 +450,44 @@ class RuleTest extends TestCase {
 		$rule->conditions['exclude_sale_items'] = true;
 		$this->assertTrue( $rule->excludes_product( array( 6 ), array( 9 ), true ) );
 	}
+
+	/**
+	 * Mix & match: a set of at least 2, fewer free than the set, free or percentage.
+	 */
+	public function test_mix_match_validation() {
+		$data = array(
+			'title'         => 'Mix',
+			'rule_type'     => Rule::TYPE_BUY_MIX_MATCH,
+			'apply_to'      => Rule::APPLY_ALL_PRODUCTS,
+			'buy_quantity'  => 3,
+			'free_quantity' => 1,
+			'discount_type' => Rule::DISCOUNT_FREE,
+		);
+
+		$this->assertTrue( Rule::from_request( $data )->validate() );
+		$this->assertTrue( Rule::from_request( array_merge( $data, array( 'discount_type' => Rule::DISCOUNT_PERCENTAGE, 'discount_value' => 40 ) ) )->validate() );
+		$this->assertSame( 'Mix & Match', Rule::from_request( $data )->get_type_label() );
+
+		foreach (
+			array(
+				array( 'buy_quantity' => 1 ),
+				array( 'free_quantity' => 3 ),
+				array( 'discount_type' => Rule::DISCOUNT_PERCENTAGE, 'discount_value' => 0 ),
+			) as $bad
+		) {
+			$this->assertInstanceOf( \WP_Error::class, Rule::from_request( array_merge( $data, $bad ) )->validate(), wp_json_encode( $bad ) );
+		}
+	}
+
+	/**
+	 * Mix & match and discounted rules price existing lines; the rest add gift lines.
+	 */
+	public function test_discounts_in_place() {
+		$rule = new Rule();
+
+		foreach ( array( Rule::TYPE_BUY_MIX_MATCH => true, Rule::TYPE_BUY_X_GET_X_DISCOUNTED => true, Rule::TYPE_BUY_X_GET_X => false, Rule::TYPE_BUY_X_GET_Y => false ) as $type => $expected ) {
+			$rule->rule_type = $type;
+			$this->assertSame( $expected, $rule->discounts_in_place(), $type );
+		}
+	}
 }

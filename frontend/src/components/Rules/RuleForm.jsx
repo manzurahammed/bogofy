@@ -69,6 +69,14 @@ const ruleTypes = [
     label: __("Buy X Get X Discounted", "bogofy"),
     description: __("Buy N, get M at a percentage discount", "bogofy"),
   },
+  {
+    value: "buy_mix_match",
+    label: __("Mix & Match", "bogofy"),
+    description: __(
+      "Any N items from a group; the cheapest are free or discounted",
+      "bogofy",
+    ),
+  },
 ];
 
 const applyToOptions = [
@@ -187,8 +195,17 @@ export function RuleForm({
     if (formData.free_quantity < 1) {
       newErrors.free_quantity = __("Must be at least 1", "bogofy");
     }
+    if (formData.rule_type === "buy_mix_match") {
+      if (formData.buy_quantity < 2) {
+        newErrors.buy_quantity = __("A set needs at least 2 items", "bogofy");
+      } else if (formData.free_quantity >= formData.buy_quantity) {
+        newErrors.free_quantity = __("Must be fewer than the set", "bogofy");
+      }
+    }
     if (
-      formData.rule_type === "buy_x_get_x_discounted" &&
+      (formData.rule_type === "buy_x_get_x_discounted" ||
+        (formData.rule_type === "buy_mix_match" &&
+          formData.discount_type === "percentage")) &&
       (formData.discount_value <= 0 || formData.discount_value > 100)
     ) {
       newErrors.discount_value = __("Must be between 1 and 100", "bogofy");
@@ -245,7 +262,10 @@ export function RuleForm({
   const showFreeProductSelector =
     formData.rule_type === "buy_x_get_y" ||
     formData.rule_type === "buy_cat_get_free";
-  const showDiscountValue = formData.rule_type === "buy_x_get_x_discounted";
+  const isMixMatch = formData.rule_type === "buy_mix_match";
+  const showDiscountValue =
+    formData.rule_type === "buy_x_get_x_discounted" ||
+    (isMixMatch && formData.discount_type === "percentage");
 
   return (
     <form id={formId} onSubmit={handleSubmit} className="bogo-space-y-6">
@@ -360,6 +380,26 @@ export function RuleForm({
               </p>
             )}
           </div>
+
+          {isMixMatch && (
+            <div>
+              <label className="bogo-label" htmlFor="bogo-rule-mix-reward">
+                {__("Cheapest Items Get", "bogofy")}
+              </label>
+              <select
+                id="bogo-rule-mix-reward"
+                name="discount_type"
+                value={formData.discount_type}
+                onChange={handleChange}
+                className="bogo-select bogo-w-full"
+              >
+                <option value="free">{__("Free", "bogofy")}</option>
+                <option value="percentage">
+                  {__("A Percentage Off", "bogofy")}
+                </option>
+              </select>
+            </div>
+          )}
 
           {showDiscountValue && (
             <div>

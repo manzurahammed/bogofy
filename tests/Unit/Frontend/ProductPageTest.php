@@ -10,6 +10,7 @@ namespace Bogofy\Tests\Unit\Frontend;
 use Bogofy\Frontend\ProductPage;
 use Bogofy\Models\Rule;
 use Bogofy\Models\RuleRepository;
+use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -79,5 +80,48 @@ class ProductPageTest extends TestCase {
 			'free'       => array( Rule::TYPE_BUY_X_GET_Y, 100, 'Free' ),
 			'discounted' => array( Rule::TYPE_BUY_X_GET_X_DISCOUNTED, 20, '20% off' ),
 		);
+	}
+
+	/**
+	 * Call a private ProductPage method.
+	 *
+	 * @param string $name Method name.
+	 * @param array  $args Arguments.
+	 *
+	 * @return mixed
+	 */
+	private function call_private( $name, array $args ) {
+		$page   = new ProductPage( $this->createMock( RuleRepository::class ) );
+		$method = new \ReflectionMethod( $page, $name );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$method->setAccessible( true );
+		}
+
+		return $method->invokeArgs( $page, $args );
+	}
+
+	/**
+	 * Mix & match advertises "any N", the cheapest free or at a percentage off.
+	 */
+	public function test_mix_match_messages() {
+		$free = Rule::from_request(
+			array(
+				'title'         => 'Mix',
+				'rule_type'     => Rule::TYPE_BUY_MIX_MATCH,
+				'buy_quantity'  => 3,
+				'free_quantity' => 1,
+				'discount_type' => Rule::DISCOUNT_FREE,
+			)
+		);
+
+		$this->assertSame( 'Buy any 3, cheapest free', $this->call_private( 'get_badge_label', array( $free ) ) );
+		$this->assertSame( 'Buy any 3, get the cheapest 1 FREE!', $this->call_private( 'get_default_message', array( $free ) ) );
+
+		$off                 = clone $free;
+		$off->discount_type  = Rule::DISCOUNT_PERCENTAGE;
+		$off->discount_value = 50;
+
+		$this->assertSame( 'Buy any 3, cheapest 50% off', $this->call_private( 'get_badge_label', array( $off ) ) );
+		$this->assertSame( 'Buy any 3, get the cheapest 1 at 50% OFF!', $this->call_private( 'get_default_message', array( $off ) ) );
 	}
 }

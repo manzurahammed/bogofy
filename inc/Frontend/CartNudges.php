@@ -108,7 +108,7 @@ class CartNudges {
 
 			// A discounted line goes to the highest-priority rule only, so a lower
 			// rule sharing any of its lines would never deliver what it advertises.
-			if ( Rule::TYPE_BUY_X_GET_X_DISCOUNTED === $rule->rule_type && ! empty( $eligible_items ) ) {
+			if ( $rule->discounts_in_place() && ! empty( $eligible_items ) ) {
 				$keys = array_keys( $eligible_items );
 
 				if ( array_intersect( $keys, $claimed ) ) {
@@ -138,8 +138,8 @@ class CartNudges {
 	 * with the reward. Gift rules use the gift sync would pick: the current
 	 * gift first, then the rule's other gifts in order, skipping excluded ones.
 	 * Buy X Get X splits its reward across the bought products exactly as
-	 * DiscountApplier does. Discounted rules reward the bought items themselves
-	 * and need no extra stock.
+	 * DiscountApplier does. Discounted and mix & match rules reward the bought
+	 * items themselves and need no extra stock.
 	 *
 	 * @param \WC_Cart $cart           Cart object.
 	 * @param Rule     $rule           Rule object.
@@ -151,7 +151,7 @@ class CartNudges {
 	private function deliverable_reward( $cart, Rule $rule, $eligible_items, $unlock ) {
 		$free_qty = (int) $unlock['free_qty'];
 
-		if ( Rule::TYPE_BUY_X_GET_X_DISCOUNTED === $rule->rule_type ) {
+		if ( $rule->discounts_in_place() ) {
 			return $free_qty;
 		}
 

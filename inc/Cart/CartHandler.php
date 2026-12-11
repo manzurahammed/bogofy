@@ -361,12 +361,13 @@ class CartHandler {
 			}
 		}
 
-		// 3. "Buy X Get X Discounted" rules: highest priority wins per line, so
+		// 3. Rules that discount lines in place (Buy X Get X Discounted, mix &
+		// match): highest priority wins per line, so
 		// overlapping rules never overwrite each other. A single allocation pass
 		// processes rules in priority order and skips already-claimed lines.
 		$discounted_rules = array();
 		foreach ( $rule_map as $rule ) {
-			if ( \Bogofy\Models\Rule::TYPE_BUY_X_GET_X_DISCOUNTED === $rule->rule_type ) {
+			if ( $rule->discounts_in_place() ) {
 				$discounted_rules[] = $rule;
 			}
 		}
