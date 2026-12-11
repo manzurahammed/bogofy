@@ -24,6 +24,13 @@ class Assets {
 	const CART_HANDLE = 'bogofy-cart-blocks';
 
 	/**
+	 * Handle for the storefront stylesheet.
+	 *
+	 * @var string
+	 */
+	const STYLE_HANDLE = 'bogofy-storefront';
+
+	/**
 	 * Enqueue the storefront stylesheet and, on the cart/checkout, the block script.
 	 *
 	 * @return void
@@ -34,7 +41,7 @@ class Assets {
 		}
 
 		wp_enqueue_style(
-			'bogofy-storefront',
+			self::STYLE_HANDLE,
 			BOGO_PLUGIN_URL . 'assets/css/storefront.css',
 			array(),
 			$this->version( 'assets/css/storefront.css' )

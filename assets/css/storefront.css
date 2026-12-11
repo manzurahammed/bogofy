@@ -247,3 +247,124 @@
   font-size: 14px;
   line-height: 1.4;
 }
+
+/* ── Offers list: [bogofy_offers] and the Bogofy Offers block ── */
+.bogo-offers {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 16px;
+  margin: 0 0 24px;
+}
+
+.bogo-offers__item {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 16px;
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  border-left: 4px solid #10b981;
+  border-radius: 12px;
+  color: #0c6b46;
+}
+
+.bogo-offers__icon {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  background: #d1fae5;
+  color: #059669;
+}
+
+.bogo-offers__icon svg {
+  display: block;
+}
+
+.bogo-offers__body {
+  min-width: 0;
+  flex: 1;
+}
+
+.bogo-offers__title {
+  margin: 0 0 4px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: #064e3b;
+}
+
+.bogo-offers__dates,
+.bogo-offers__scope {
+  margin: 0 0 8px;
+  font-size: 13px;
+}
+
+.bogo-offers__products {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bogo-offers__product {
+  margin: 0;
+}
+
+.bogo-offers__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px 4px 4px;
+  background: #fff;
+  border: 1px solid #a7f3d0;
+  border-radius: 999px;
+  color: #065f46;
+  font-size: 13px;
+  text-decoration: none;
+}
+
+.bogo-offers__product--category .bogo-offers__link {
+  padding-left: 10px;
+}
+
+.bogo-offers__link:hover,
+.bogo-offers__link:focus {
+  border-color: #10b981;
+  color: #064e3b;
+}
+
+.bogo-offers__link img {
+  width: 28px;
+  height: 28px;
+  margin: 0;
+  border-radius: 999px;
+  object-fit: cover;
+}
+
+.bogo-offers__name {
+  overflow-wrap: anywhere;
+}
+
+.bogo-offers__gift {
+  margin-top: 10px;
+}
+
+.bogo-offers__gift-label {
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.bogo-offers__empty {
+  margin: 0;
+  padding: 14px 16px;
+  border: 1px dashed #a7f3d0;
+  border-radius: 12px;
+  color: #0c6b46;
+}
