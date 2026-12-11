@@ -19,7 +19,7 @@ class Migrator {
 	 *
 	 * @var string
 	 */
-	const DB_VERSION = '1.2.0';
+	const DB_VERSION = '1.4.0';
 
 	/**
 	 * Option name for storing DB version.
@@ -65,7 +65,24 @@ class Migrator {
 			self::migrate_to_1_2_0();
 		}
 
+		// Migration 1.4.0 - Add the usage limit columns to bogo_rules.
+		if ( version_compare( $from_version, '1.4.0', '<' ) ) {
+			self::migrate_to_1_4_0();
+		}
+
 		// Future migrations can be added here.
+	}
+
+	/**
+	 * Migration to version 1.4.0.
+	 *
+	 * Adds the `usage_limit` and `usage_limit_per_customer` columns. Existing
+	 * rows get NULL, which means no limit, so current rules keep applying.
+	 *
+	 * @return void
+	 */
+	private static function migrate_to_1_4_0() {
+		Schema::create_tables();
 	}
 
 	/**

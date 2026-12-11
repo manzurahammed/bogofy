@@ -90,6 +90,8 @@ const defaultFormData = {
   free_product_ids: [],
   category_ids: [],
   max_free_qty: "",
+  usage_limit: "",
+  usage_limit_per_customer: "",
   message_template: "",
   priority: 10,
   start_date: "",
@@ -119,6 +121,8 @@ export function RuleForm({
         ...defaultFormData,
         ...initialData,
         max_free_qty: initialData.max_free_qty || "",
+        usage_limit: initialData.usage_limit ?? "",
+        usage_limit_per_customer: initialData.usage_limit_per_customer ?? "",
         start_date: initialData.start_date
           ? initialData.start_date.slice(0, 16)
           : "",
@@ -394,6 +398,44 @@ export function RuleForm({
               type="number"
               name="max_free_qty"
               value={formData.max_free_qty}
+              onChange={handleChange}
+              min="1"
+              placeholder={__("Unlimited", "bogofy")}
+              className="bogo-input"
+            />
+          </div>
+
+          <div>
+            <label className="bogo-label" htmlFor="bogo-rule-usage-limit">
+              {__("Total Uses", "bogofy")}
+            </label>
+            <input
+              id="bogo-rule-usage-limit"
+              type="number"
+              name="usage_limit"
+              value={formData.usage_limit}
+              onChange={handleChange}
+              min="1"
+              placeholder={__("Unlimited", "bogofy")}
+              className="bogo-input"
+            />
+            <p className="bogo-text-xs bogo-text-gray-500 bogo-mt-1">
+              {__("Completed orders that used this offer.", "bogofy")}
+            </p>
+          </div>
+
+          <div>
+            <label
+              className="bogo-label"
+              htmlFor="bogo-rule-usage-limit-per-customer"
+            >
+              {__("Uses Per Customer", "bogofy")}
+            </label>
+            <input
+              id="bogo-rule-usage-limit-per-customer"
+              type="number"
+              name="usage_limit_per_customer"
+              value={formData.usage_limit_per_customer}
               onChange={handleChange}
               min="1"
               placeholder={__("Unlimited", "bogofy")}

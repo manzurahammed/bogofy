@@ -70,6 +70,49 @@ function StepOptions({
         </div>
 
         <div className="bogo-row" style={{ gap: 10, marginTop: 14 }}>
+          <label
+            className="bogo-form-label"
+            style={{ margin: 0 }}
+            htmlFor="bogo-wizard-usage-limit"
+          >
+            {__("Total uses", "bogofy")}
+          </label>
+          <input
+            id="bogo-wizard-usage-limit"
+            type="number"
+            className="bogo-form-input"
+            style={{ width: 90, textAlign: "center" }}
+            min="1"
+            placeholder={__("∞", "bogofy")}
+            value={formData.usage_limit}
+            onChange={(e) => set("usage_limit", e.target.value)}
+          />
+          <label
+            className="bogo-form-label"
+            style={{ margin: 0 }}
+            htmlFor="bogo-wizard-usage-limit-per-customer"
+          >
+            {__("Per customer", "bogofy")}
+          </label>
+          <input
+            id="bogo-wizard-usage-limit-per-customer"
+            type="number"
+            className="bogo-form-input"
+            style={{ width: 90, textAlign: "center" }}
+            min="1"
+            placeholder={__("∞", "bogofy")}
+            value={formData.usage_limit_per_customer}
+            onChange={(e) => set("usage_limit_per_customer", e.target.value)}
+          />
+        </div>
+        <p style={{ color: "var(--muted)", fontSize: 12, margin: "6px 0 0" }}>
+          {__(
+            "Counts completed orders that used this offer. Blank = unlimited.",
+            "bogofy",
+          )}
+        </p>
+
+        <div className="bogo-row" style={{ gap: 10, marginTop: 14 }}>
           <label className="bogo-form-label" style={{ margin: 0 }}>
             {__("Priority", "bogofy")}
           </label>

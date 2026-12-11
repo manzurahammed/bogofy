@@ -174,6 +174,17 @@ function StepReview({
                   sprintf(__("Max free: %s", "bogofy"), formData.max_free_qty)
                 : __("Max free: unlimited", "bogofy")}
             </div>
+            {(formData.usage_limit || formData.usage_limit_per_customer) && (
+              <div>
+                {sprintf(
+                  /* translators: 1: total uses, 2: uses per customer */
+                  __("Uses: %1$s total, %2$s per customer", "bogofy"),
+                  formData.usage_limit || __("unlimited", "bogofy"),
+                  formData.usage_limit_per_customer ||
+                    __("unlimited", "bogofy"),
+                )}
+              </div>
+            )}
             <div>
               {formData.start_date || formData.end_date
                 ? sprintf(

@@ -49,6 +49,34 @@ const formatDate = (date, withYear) =>
   });
 
 /**
+ * Whether a rule has used up its total usage limit, so it no longer applies.
+ *
+ * @param {Object} rule Rule object.
+ * @returns {boolean}
+ */
+const isLimitReached = (rule) =>
+  rule.usage_limit != null && rule.orders_count >= rule.usage_limit;
+
+/**
+ * The Orders column: "12 / 100 used" when the rule has a total limit.
+ *
+ * @param {Object} rule Rule object.
+ * @returns {string|number}
+ */
+const ordersValue = (rule) => {
+  if (rule.usage_limit != null) {
+    // translators: 1: completed orders, 2: total usage limit
+    return sprintf(
+      __("%1$d / %2$d used", "bogofy"),
+      rule.orders_count,
+      rule.usage_limit,
+    );
+  }
+
+  return rule.orders_count > 0 ? rule.orders_count : "—";
+};
+
+/**
  * Derive the status pill and the schedule meta line for a rule.
  *
  * @param {Object} rule Rule object.
@@ -61,6 +89,7 @@ const getRuleState = (rule) => {
   const isActive = rule.status === "active";
   const isScheduled = isActive && start && start > now;
   const isEnded = isActive && end && end < now;
+  const isUsedUp = isActive && isLimitReached(rule);
   const showYear = (date) => date.getFullYear() !== now.getFullYear();
 
   let statusClass = "bogo-status--inactive";
@@ -68,7 +97,7 @@ const getRuleState = (rule) => {
   if (isScheduled) {
     statusClass = "bogo-status--scheduled";
     statusLabel = __("Scheduled", "bogofy");
-  } else if (isActive && !isEnded) {
+  } else if (isActive && !isEnded && !isUsedUp) {
     statusClass = "bogo-status--live";
     statusLabel = __("Live", "bogofy");
   }
@@ -77,6 +106,8 @@ const getRuleState = (rule) => {
   if (isScheduled) {
     // translators: %s: start date, e.g. "Jun 1, 2026"
     meta = sprintf(__("Starts %s", "bogofy"), formatDate(start, true));
+  } else if (isUsedUp) {
+    meta = __("Usage limit reached", "bogofy");
   } else if (isEnded) {
     // translators: %s: end date, e.g. "Apr 30"
     meta = sprintf(__("Ended %s", "bogofy"), formatDate(end, showYear(end)));
@@ -164,10 +195,7 @@ function RuleRow({ rule, onEdit, onDuplicate, onDelete, onToggle }) {
           )}
         </div>
       </div>
-      <StatColumn
-        label={__("Orders", "bogofy")}
-        value={rule.orders_count > 0 ? rule.orders_count : "—"}
-      />
+      <StatColumn label={__("Orders", "bogofy")} value={ordersValue(rule)} />
       <StatColumn
         label={__("Revenue", "bogofy")}
         value={rule.orders_count > 0 ? formatRevenue(rule.revenue) : "—"}
