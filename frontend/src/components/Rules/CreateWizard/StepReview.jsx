@@ -168,6 +168,11 @@ function StepReview({
             <div>
               {sprintf(__("Priority: %d", "bogofy"), formData.priority)}
             </div>
+            {formData.exclusive && (
+              <div>
+                {__("Exclusive: lower-priority rules don't apply", "bogofy")}
+              </div>
+            )}
             <div>
               {formData.max_free_qty
                 ? /* translators: %s: max free items */

@@ -147,6 +147,15 @@ class Rule {
 	public $priority = 10;
 
 	/**
+	 * Whether the rule stops lower-priority rules once it grants something.
+	 *
+	 * @since 2.3.0
+	 *
+	 * @var bool
+	 */
+	public $exclusive = false;
+
+	/**
 	 * Start date.
 	 *
 	 * @var string|null
@@ -233,6 +242,7 @@ class Rule {
 		$rule->max_free_qty     = isset( $data['max_free_qty'] ) ? absint( $data['max_free_qty'] ) : null;
 		$rule->message_template = $data['message_template'] ?? '';
 		$rule->priority         = absint( $data['priority'] ?? 10 );
+		$rule->exclusive        = ! empty( $data['exclusive'] );
 		$rule->start_date       = $data['start_date'] ?? null;
 		$rule->end_date         = $data['end_date'] ?? null;
 		$rule->created_at       = $data['created_at'] ?? '';
@@ -272,6 +282,7 @@ class Rule {
 		$rule->max_free_qty     = isset( $data['max_free_qty'] ) && '' !== $data['max_free_qty'] ? absint( $data['max_free_qty'] ) : null;
 		$rule->message_template = sanitize_text_field( $data['message_template'] ?? '' );
 		$rule->priority         = absint( $data['priority'] ?? 10 );
+		$rule->exclusive        = (bool) filter_var( $data['exclusive'] ?? false, FILTER_VALIDATE_BOOLEAN );
 		$rule->start_date       = ! empty( $data['start_date'] ) ? sanitize_text_field( $data['start_date'] ) : null;
 		$rule->end_date         = ! empty( $data['end_date'] ) ? sanitize_text_field( $data['end_date'] ) : null;
 		$rule->conditions       = self::normalize_conditions( (array) ( $data['conditions'] ?? array() ) );
@@ -334,6 +345,7 @@ class Rule {
 			'start_date'       => $this->start_date,
 			'end_date'         => $this->end_date,
 			'conditions'       => wp_json_encode( $this->conditions ),
+			'exclusive'        => $this->exclusive ? 1 : 0,
 		);
 	}
 
@@ -366,6 +378,7 @@ class Rule {
 			'orders_count'     => (int) $this->orders_count,
 			'revenue'          => (float) $this->revenue_total,
 			'conditions'       => $this->conditions,
+			'exclusive'        => (bool) $this->exclusive,
 		);
 	}
 

@@ -92,6 +92,13 @@ class CartHandler {
 	private $free_item_manager;
 
 	/**
+	 * Decides which active rules are in effect.
+	 *
+	 * @var RuleStack
+	 */
+	private $rule_stack;
+
+	/**
 	 * Flag to prevent recursion while syncing free items.
 	 *
 	 * @var bool
@@ -116,6 +123,7 @@ class CartHandler {
 		$this->eligibility_checker = $eligibility_checker;
 		$this->discount_applier    = $discount_applier;
 		$this->free_item_manager   = $free_item_manager;
+		$this->rule_stack          = new RuleStack( $eligibility_checker );
 	}
 
 	/**
@@ -155,15 +163,15 @@ class CartHandler {
 		);
 		$this->free_item_manager->remove_items_for_inactive_rules( $cart, $active_rule_ids );
 
-		foreach ( $rules as $rule ) {
-			$eligible_items = $this->eligibility_checker->get_eligible_items( $cart, $rule );
+		$stack = $this->rule_stack->resolve( $cart, $rules );
 
-			if ( $this->is_rule_eligible( $cart, $rule, $eligible_items ) ) {
-				$this->discount_applier->sync( $cart, $rule, $eligible_items );
-			} else {
-				// Remove free items for this rule if no longer eligible.
-				$this->free_item_manager->remove_rule_items( $cart, $rule->id );
-			}
+		foreach ( $stack['in_effect'] as $entry ) {
+			$this->discount_applier->sync( $cart, $entry['rule'], $entry['items'] );
+		}
+
+		// Ineligible rules, and rules an exclusive rule suppresses, lose their gifts.
+		foreach ( $stack['not_in_effect'] as $rule ) {
+			$this->free_item_manager->remove_rule_items( $cart, $rule->id );
 		}
 
 		$this->syncing = false;
@@ -317,15 +325,15 @@ class CartHandler {
 		// sync, such as an applied coupon, so a vetoed rule's gifts go here too.
 		// The flag stops the removal hook from re-entering the sync.
 		$this->syncing = true;
-		foreach ( $rules as $rule ) {
-			$eligible_items = $this->eligibility_checker->get_eligible_items( $cart, $rule );
+		$stack         = $this->rule_stack->resolve( $cart, $rules );
 
-			if ( $this->is_rule_eligible( $cart, $rule, $eligible_items ) ) {
-				$rule_map[ (int) $rule->id ] = $rule;
-				$eligible[ (int) $rule->id ] = $eligible_items;
-			} else {
-				$this->free_item_manager->remove_rule_items( $cart, (int) $rule->id );
-			}
+		foreach ( $stack['in_effect'] as $entry ) {
+			$rule_map[ (int) $entry['rule']->id ] = $entry['rule'];
+			$eligible[ (int) $entry['rule']->id ] = $entry['items'];
+		}
+
+		foreach ( $stack['not_in_effect'] as $rule ) {
+			$this->free_item_manager->remove_rule_items( $cart, (int) $rule->id );
 		}
 		$this->syncing = $syncing;
 
@@ -364,6 +372,7 @@ class CartHandler {
 		// 3. "Buy X Get X Discounted" rules: highest priority wins per line, so
 		// overlapping rules never overwrite each other. A single allocation pass
 		// processes rules in priority order and skips already-claimed lines.
+		// $rule_map is already in priority order (RuleStack::by_priority()).
 		$discounted_rules = array();
 		foreach ( $rule_map as $rule ) {
 			if ( \Bogofy\Models\Rule::TYPE_BUY_X_GET_X_DISCOUNTED === $rule->rule_type ) {
@@ -371,43 +380,10 @@ class CartHandler {
 			}
 		}
 
-		usort(
-			$discounted_rules,
-			static function ( $a, $b ) {
-				return (int) $a->priority <=> (int) $b->priority;
-			}
-		);
-
 		$claimed = array();
 		foreach ( $discounted_rules as $rule ) {
 			$claimed = $this->discount_applier->apply_discounted( $cart, $rule, $eligible[ (int) $rule->id ], $claimed );
 		}
-	}
-
-	/**
-	 * Whether a rule applies to the cart, after developer overrides.
-	 *
-	 * @param \WC_Cart            $cart           Cart object.
-	 * @param \Bogofy\Models\Rule $rule           Rule object.
-	 * @param array               $eligible_items Eligible cart items.
-	 *
-	 * @return bool
-	 */
-	private function is_rule_eligible( $cart, $rule, $eligible_items ) {
-		/**
-		 * Filters whether a rule applies to the cart.
-		 *
-		 * Return false to veto a rule (its gifts are removed and it discounts
-		 * nothing) or true to force it. A forced rule with no qualifying items
-		 * earns no free units unless `bogofy_free_quantity` grants some.
-		 *
-		 * @since 2.2.0
-		 *
-		 * @param bool                $eligible Whether any cart item qualifies for the rule.
-		 * @param \Bogofy\Models\Rule $rule     Rule object.
-		 * @param \WC_Cart            $cart     Cart object.
-		 */
-		return (bool) apply_filters( 'bogofy_rule_is_eligible', ! empty( $eligible_items ), $rule, $cart );
 	}
 
 	/**
