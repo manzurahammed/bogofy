@@ -96,4 +96,33 @@ class SettingsTest extends TestCase {
 
 		$this->assertTrue( Settings::update( array( 'enabled' => $stored['enabled'] ) ) );
 	}
+
+	/**
+	 * The countdown is off by default with a seven-day window.
+	 */
+	public function test_countdown_defaults() {
+		$this->assertFalse( Settings::get( 'show_countdown' ) );
+		$this->assertSame( 7, Settings::get( 'countdown_window_days' ) );
+	}
+
+	/**
+	 * The countdown settings are cast, and the window kept to 1–365 days.
+	 */
+	public function test_sanitize_countdown_settings() {
+		$this->assertSame(
+			array(
+				'show_countdown'        => true,
+				'countdown_window_days' => 14,
+			),
+			Settings::sanitize(
+				array(
+					'show_countdown'        => '1',
+					'countdown_window_days' => '14',
+				)
+			)
+		);
+		$this->assertSame( 1, Settings::sanitize( array( 'countdown_window_days' => '0' ) )['countdown_window_days'] );
+		$this->assertSame( 365, Settings::sanitize( array( 'countdown_window_days' => 9999 ) )['countdown_window_days'] );
+		$this->assertSame( 7, Settings::sanitize( array( 'countdown_window_days' => 'abc' ) )['countdown_window_days'] );
+	}
 }

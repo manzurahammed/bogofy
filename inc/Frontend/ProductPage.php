@@ -106,10 +106,11 @@ class ProductPage {
 		}
 
 		printf(
-			'<div class="bogo-offer-message"><span class="bogo-offer-icon">%s</span><span class="bogo-offer-body"><span class="bogo-offer-title">%s</span><span class="bogo-offer-sub">%s</span></span></div>',
+			'<div class="bogo-offer-message"><span class="bogo-offer-icon">%s</span><span class="bogo-offer-body"><span class="bogo-offer-title">%s</span><span class="bogo-offer-sub">%s</span>%s</span></div>',
 			self::gift_icon_svg( 20 ), // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- static inline SVG.
 			wp_kses_post( $message ),
-			esc_html__( 'Free item added automatically at checkout', 'bogofy' )
+			esc_html__( 'Free item added automatically at checkout', 'bogofy' ),
+			Countdown::markup( $rule ) // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts in Countdown::markup().
 		);
 	}
 
