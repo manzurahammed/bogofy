@@ -39,6 +39,15 @@ class OrderTracker {
 	const GIFT_CHOICE_ITEM_META = CartHandler::BOGO_GIFT_CHOICE_KEY;
 
 	/**
+	 * Order-item meta flag marking a free gift line, as opposed to a discounted paid line.
+	 *
+	 * @since 2.3.0
+	 *
+	 * @var string
+	 */
+	const GIFT_ITEM_META = '_bogo_gift';
+
+	/**
 	 * Order meta flag marking that stats have been recorded for the order.
 	 *
 	 * @var string
@@ -62,7 +71,7 @@ class OrderTracker {
 	}
 
 	/**
-	 * Stamp the owning rule, base price and chosen gift onto a BOGO order line item.
+	 * Stamp the owning rule, base price, gift flag and chosen gift onto a BOGO order line item.
 	 *
 	 * @param \WC_Order_Item_Product $item          Order line item.
 	 * @param string                 $cart_item_key Cart item key.
@@ -83,6 +92,10 @@ class OrderTracker {
 
 		$item->add_meta_data( self::RULE_ITEM_META, (int) $values[ CartHandler::BOGO_RULE_KEY ], true );
 		$item->add_meta_data( self::BASE_ITEM_META, $base_price, true );
+
+		if ( CartHandler::is_bogo_item( $values ) ) {
+			$item->add_meta_data( self::GIFT_ITEM_META, 1, true );
+		}
 
 		if ( ! empty( $values[ CartHandler::BOGO_GIFT_CHOICE_KEY ] ) ) {
 			$item->add_meta_data( self::GIFT_CHOICE_ITEM_META, (int) $values[ CartHandler::BOGO_GIFT_CHOICE_KEY ], true );

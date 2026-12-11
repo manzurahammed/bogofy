@@ -179,6 +179,26 @@ namespace Bogofy\Tests\Unit\Orders {
 		}
 
 		/**
+		 * persist_line_meta flags gift lines, not discounted paid lines.
+		 */
+		public function test_persist_line_meta_flags_gift_lines() {
+			$gift       = new \Bogo_Test_Order_Item( 1 );
+			$discounted = new \Bogo_Test_Order_Item( 2 );
+			$values     = array(
+				CartHandler::BOGO_RULE_KEY => 4,
+				'data'                     => new \Bogo_Test_Product( 25.0 ),
+				'quantity'                 => 1,
+			);
+			$tracker    = new OrderTracker( new FakeRepo() );
+
+			$tracker->persist_line_meta( $gift, 'key', $values + array( CartHandler::BOGO_ITEM_KEY => true ) );
+			$tracker->persist_line_meta( $discounted, 'key', $values );
+
+			$this->assertSame( 1, $gift->get_meta( OrderTracker::GIFT_ITEM_META ) );
+			$this->assertSame( '', $discounted->get_meta( OrderTracker::GIFT_ITEM_META ) );
+		}
+
+		/**
 		 * persist_line_meta leaves non-BOGO line items untouched.
 		 */
 		public function test_persist_line_meta_ignores_non_bogo_item() {
