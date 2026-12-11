@@ -121,6 +121,26 @@ class ProductPage {
 	 * @return string
 	 */
 	private function get_badge_label( Rule $rule ) {
+		if ( $rule->tiers ) {
+			$entry = $rule->tiers[0];
+			$top   = end( $rule->tiers );
+
+			return Rule::TYPE_BUY_X_GET_X_DISCOUNTED === $rule->rule_type
+				? sprintf(
+					/* translators: 1: items for the first tier, 2: most items discounted, 3: discount percentage */
+					__( 'Buy %1$d+ Get up to %2$d at %3$d%% off', 'bogofy' ),
+					$entry['buy'],
+					$top['free'],
+					$rule->discount_value
+				)
+				: sprintf(
+					/* translators: 1: items for the first tier, 2: most items free */
+					__( 'Buy %1$d+ Get up to %2$d Free', 'bogofy' ),
+					$entry['buy'],
+					$top['free']
+				);
+		}
+
 		if ( Rule::TYPE_BUY_X_GET_X_DISCOUNTED === $rule->rule_type ) {
 			return sprintf(
 				/* translators: 1: buy quantity, 2: free quantity, 3: discount percentage */
@@ -137,6 +157,36 @@ class ProductPage {
 			$rule->buy_quantity,
 			$rule->free_quantity
 		);
+	}
+
+	/**
+	 * One line listing every tier, e.g. "Buy 2, get 1 free · Buy 4, get 3 free".
+	 *
+	 * @param Rule $rule Tiered rule.
+	 *
+	 * @return string
+	 */
+	private function get_tiers_message( Rule $rule ) {
+		$parts = array();
+
+		foreach ( $rule->tiers as $tier ) {
+			$parts[] = Rule::TYPE_BUY_X_GET_X_DISCOUNTED === $rule->rule_type
+				? sprintf(
+					/* translators: 1: items to buy, 2: items discounted, 3: discount percentage */
+					__( 'Buy %1$d, get %2$d at %3$d%% off', 'bogofy' ),
+					$tier['buy'],
+					$tier['free'],
+					$rule->discount_value
+				)
+				: sprintf(
+					/* translators: 1: items to buy, 2: free items */
+					__( 'Buy %1$d, get %2$d free', 'bogofy' ),
+					$tier['buy'],
+					$tier['free']
+				);
+		}
+
+		return implode( ' · ', $parts );
 	}
 
 	/**
@@ -205,6 +255,10 @@ class ProductPage {
 	 * @return string
 	 */
 	private function get_default_message( Rule $rule ) {
+		if ( $rule->tiers ) {
+			return $this->get_tiers_message( $rule );
+		}
+
 		switch ( $rule->rule_type ) {
 			case Rule::TYPE_BUY_X_GET_X:
 				return sprintf(

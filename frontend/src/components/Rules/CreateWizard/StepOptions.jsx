@@ -1,6 +1,7 @@
 import React from "react";
 import { __ } from "@wordpress/i18n";
 import { CartConditions } from "../CartConditions";
+import { TierEditor, TIERED_TYPES } from "../TierEditor";
 
 // Step 3: Options (discount, limits, cart conditions, scheduling, message)
 function StepOptions({
@@ -49,6 +50,17 @@ function StepOptions({
               <div className="bogo-form-error">{errors.discount_value}</div>
             )}
           </div>
+        )}
+
+        {TIERED_TYPES.includes(formData.rule_type) && (
+          <TierEditor
+            tiers={formData.tiers}
+            onChange={(tiers) => set("tiers", tiers)}
+            buyQuantity={formData.buy_quantity}
+            freeQuantity={formData.free_quantity}
+            discounted={isDiscounted}
+            error={errors.tiers}
+          />
         )}
 
         <div className="bogo-row" style={{ gap: 10, marginTop: 16 }}>

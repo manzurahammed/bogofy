@@ -208,6 +208,19 @@ class Rule {
 	);
 
 	/**
+	 * Quantity tiers, in increasing buy order; empty for a single repeating set.
+	 *
+	 * Each tier is array{buy:int,free:int}. The highest tier the cart reaches
+	 * grants its free quantity once. The first tier is also the rule's
+	 * buy_quantity and free_quantity, which older code and messages read.
+	 *
+	 * @since 2.3.0
+	 *
+	 * @var array<int,array{buy:int,free:int}>
+	 */
+	public $tiers = array();
+
+	/**
 	 * Create Rule from database row.
 	 *
 	 * @param object|array $data Database row.
@@ -240,6 +253,7 @@ class Rule {
 		$rule->orders_count     = absint( $data['orders_count'] ?? 0 );
 		$rule->revenue_total    = floatval( $data['revenue_total'] ?? 0 );
 		$rule->conditions       = self::normalize_conditions( self::decode_json( $data['conditions'] ?? '' ) );
+		$rule->tiers            = self::normalize_tiers( self::decode_json( $data['tiers'] ?? '' ) );
 
 		return $rule;
 	}
@@ -275,6 +289,13 @@ class Rule {
 		$rule->start_date       = ! empty( $data['start_date'] ) ? sanitize_text_field( $data['start_date'] ) : null;
 		$rule->end_date         = ! empty( $data['end_date'] ) ? sanitize_text_field( $data['end_date'] ) : null;
 		$rule->conditions       = self::normalize_conditions( (array) ( $data['conditions'] ?? array() ) );
+		$rule->tiers            = self::normalize_tiers( (array) ( $data['tiers'] ?? array() ) );
+
+		// The first tier is the rule's base set.
+		if ( $rule->tiers ) {
+			$rule->buy_quantity  = $rule->tiers[0]['buy'];
+			$rule->free_quantity = $rule->tiers[0]['free'];
+		}
 
 		return $rule;
 	}
@@ -334,6 +355,7 @@ class Rule {
 			'start_date'       => $this->start_date,
 			'end_date'         => $this->end_date,
 			'conditions'       => wp_json_encode( $this->conditions ),
+			'tiers'            => $this->tiers ? wp_json_encode( $this->tiers ) : null,
 		);
 	}
 
@@ -366,6 +388,7 @@ class Rule {
 			'orders_count'     => (int) $this->orders_count,
 			'revenue'          => (float) $this->revenue_total,
 			'conditions'       => $this->conditions,
+			'tiers'            => $this->tiers,
 		);
 	}
 
@@ -406,6 +429,12 @@ class Rule {
 
 		if ( ! in_array( $this->apply_to, $valid_targets, true ) ) {
 			return self::invalid( 'invalid_apply_to', __( 'Invalid product target.', 'bogofy' ) );
+		}
+
+		// Tiers first: the first tier is also the base quantities checked below.
+		$tiers_valid = $this->validate_tiers();
+		if ( true !== $tiers_valid ) {
+			return $tiers_valid;
 		}
 
 		if ( $this->buy_quantity < 1 ) {
@@ -581,6 +610,65 @@ class Rule {
 	public function offers_gift_choice() {
 		return in_array( $this->rule_type, array( self::TYPE_BUY_X_GET_Y, self::TYPE_BUY_CAT_GET_FREE ), true )
 			&& count( $this->gift_product_ids() ) > 1;
+	}
+
+	/**
+	 * Check the tiers: supported type, a free quantity each, increasing buy quantities.
+	 *
+	 * @return true|\WP_Error
+	 */
+	private function validate_tiers() {
+		if ( ! $this->tiers ) {
+			return true;
+		}
+
+		if ( ! in_array( $this->rule_type, array( self::TYPE_BUY_X_GET_X, self::TYPE_BUY_X_GET_X_DISCOUNTED ), true ) ) {
+			return self::invalid( 'invalid_tiers', __( 'Tiers are only available for Buy X Get X rules.', 'bogofy' ) );
+		}
+
+		$previous_buy = 0;
+
+		foreach ( $this->tiers as $tier ) {
+			if ( $tier['buy'] < 1 || $tier['free'] < 1 ) {
+				return self::invalid( 'invalid_tiers', __( 'Each tier needs a buy and a free quantity of at least 1.', 'bogofy' ) );
+			}
+
+			if ( $tier['buy'] <= $previous_buy ) {
+				return self::invalid( 'invalid_tiers', __( 'Each tier must need more items than the one before it.', 'bogofy' ) );
+			}
+
+			$previous_buy = $tier['buy'];
+		}
+
+		return true;
+	}
+
+	/**
+	 * Normalise stored or submitted tiers into a list of integer buy/free pairs.
+	 *
+	 * Order is kept as given, so validate() can reject tiers that aren't increasing.
+	 *
+	 * @param array $raw Raw tiers.
+	 *
+	 * @return array<int,array{buy:int,free:int}>
+	 */
+	private static function normalize_tiers( array $raw ) {
+		$tiers = array();
+
+		foreach ( $raw as $tier ) {
+			$tier = (array) $tier;
+
+			if ( ! isset( $tier['buy'], $tier['free'] ) ) {
+				continue;
+			}
+
+			$tiers[] = array(
+				'buy'  => absint( $tier['buy'] ),
+				'free' => absint( $tier['free'] ),
+			);
+		}
+
+		return $tiers;
 	}
 
 	/**

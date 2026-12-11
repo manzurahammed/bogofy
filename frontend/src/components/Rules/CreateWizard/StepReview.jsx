@@ -1,6 +1,7 @@
 import React from "react";
 import { __, sprintf } from "@wordpress/i18n";
 import { BoxIcon, GiftIcon, PowerIcon } from "../../Icons";
+import { TIERED_TYPES } from "../TierEditor";
 
 function ReviewBlock({ title, step, children }) {
   return (
@@ -81,6 +82,23 @@ function StepReview({
             </span>
           </div>
         </ReviewBlock>
+        {TIERED_TYPES.includes(formData.rule_type) &&
+          formData.tiers?.length > 0 && (
+            <ReviewBlock title={__("Quantity tiers", "bogofy")} step="3">
+              <div style={{ fontSize: 12.5, lineHeight: 1.6 }}>
+                {formData.tiers.map((tier) => (
+                  <div key={tier.buy}>
+                    {sprintf(
+                      /* translators: 1: items to buy, 2: items rewarded */
+                      __("Buy %1$d → %2$d rewarded", "bogofy"),
+                      tier.buy,
+                      tier.free,
+                    )}
+                  </div>
+                ))}
+              </div>
+            </ReviewBlock>
+          )}
         <ReviewBlock title={__("Name", "bogofy")} step="1">
           <div
             style={{
