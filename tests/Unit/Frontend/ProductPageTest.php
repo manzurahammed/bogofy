@@ -10,6 +10,7 @@ namespace Bogofy\Tests\Unit\Frontend;
 use Bogofy\Frontend\ProductPage;
 use Bogofy\Models\Rule;
 use Bogofy\Models\RuleRepository;
+use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -79,5 +80,63 @@ class ProductPageTest extends TestCase {
 			'free'       => array( Rule::TYPE_BUY_X_GET_Y, 100, 'Free' ),
 			'discounted' => array( Rule::TYPE_BUY_X_GET_X_DISCOUNTED, 20, '20% off' ),
 		);
+	}
+
+	/**
+	 * Call a private ProductPage method.
+	 *
+	 * @param string $name Method name.
+	 * @param mixed  ...$args Arguments.
+	 *
+	 * @return mixed
+	 */
+	private function call( $name, ...$args ) {
+		$page   = new ProductPage( $this->createMock( RuleRepository::class ) );
+		$method = new \ReflectionMethod( $page, $name );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$method->setAccessible( true );
+		}
+
+		return $method->invoke( $page, ...$args );
+	}
+
+	/**
+	 * A "buy 2 get 1, $5 off" rule, with store price formatting.
+	 *
+	 * @return Rule
+	 */
+	private function fixed_rule() {
+		Functions\when( 'wp_strip_all_tags' )->alias( 'strip_tags' );
+		Functions\when( 'wc_price' )->alias(
+			static function ( $amount ) {
+				return '<span class="woocommerce-Price-amount"><bdi><span class="woocommerce-Price-currencySymbol">&#36;</span>' . number_format( $amount, 2 ) . '</bdi></span>';
+			}
+		);
+
+		$rule                 = new Rule();
+		$rule->rule_type      = Rule::TYPE_BUY_X_GET_X_DISCOUNTED;
+		$rule->buy_quantity   = 2;
+		$rule->free_quantity  = 1;
+		$rule->discount_type  = Rule::DISCOUNT_FIXED;
+		$rule->discount_value = 5;
+
+		return $rule;
+	}
+
+	/**
+	 * Fixed-amount rules show the amount, not a percentage.
+	 */
+	public function test_fixed_discount_labels_show_the_amount() {
+		$rule = $this->fixed_rule();
+
+		$this->assertSame( 'Buy 2 Get 1 at $5.00 off', $this->call( 'get_badge_label', $rule ) );
+		$this->assertSame( 'Buy 2, Get 1 at $5.00 OFF!', $this->call( 'get_default_message', $rule ) );
+	}
+
+	/**
+	 * In a custom message, {discount} is the formatted amount for fixed rules.
+	 */
+	public function test_discount_placeholder_is_the_amount_for_fixed_rules() {
+		$this->assertSame( 'Save $5.00 today', $this->call( 'parse_message_template', 'Save {discount} today', $this->fixed_rule() ) );
 	}
 }

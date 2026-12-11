@@ -83,7 +83,36 @@ class Admin {
 				'currencySymbol' => function_exists( 'get_woocommerce_currency_symbol' )
 					? html_entity_decode( get_woocommerce_currency_symbol() )
 					: '$',
+				'currency'       => $this->currency_format(),
 			)
+		);
+	}
+
+	/**
+	 * The store's price format, so the admin shows amounts as the store does.
+	 *
+	 * The symbol's own spaces are trimmed; `position` says where the
+	 * symbol goes and whether a space separates it.
+	 *
+	 * @return array{symbol:string,position:string,decimals:int,decimalSeparator:string,thousandSeparator:string}
+	 */
+	private function currency_format() {
+		if ( ! function_exists( 'get_woocommerce_currency_symbol' ) ) {
+			return array(
+				'symbol'            => '$',
+				'position'          => 'left',
+				'decimals'          => 2,
+				'decimalSeparator'  => '.',
+				'thousandSeparator' => ',',
+			);
+		}
+
+		return array(
+			'symbol'            => (string) preg_replace( '/^[\s\x{00A0}]+|[\s\x{00A0}]+$/u', '', html_entity_decode( get_woocommerce_currency_symbol(), ENT_QUOTES, 'UTF-8' ) ),
+			'position'          => (string) get_option( 'woocommerce_currency_pos', 'left' ),
+			'decimals'          => wc_get_price_decimals(),
+			'decimalSeparator'  => wc_get_price_decimal_separator(),
+			'thousandSeparator' => wc_get_price_thousand_separator(),
 		);
 	}
 

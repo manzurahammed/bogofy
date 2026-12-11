@@ -1,6 +1,9 @@
 import React from "react";
-import { __ } from "@wordpress/i18n";
+import { __, sprintf } from "@wordpress/i18n";
 import { CartConditions } from "../CartConditions";
+
+const currencySymbol =
+  window.bogoAdmin?.currency?.symbol || window.bogoAdmin?.currencySymbol || "$";
 
 // Step 3: Options (discount, limits, cart conditions, scheduling, message)
 function StepOptions({
@@ -14,6 +17,7 @@ function StepOptions({
 }) {
   const set = (key, value) => setFormData((p) => ({ ...p, [key]: value }));
   const isDiscounted = formData.rule_type === "buy_x_get_x_discounted";
+  const isFixed = formData.discount_type === "fixed";
 
   return (
     <>
@@ -28,22 +32,47 @@ function StepOptions({
 
         {isDiscounted && (
           <div style={{ marginTop: 16 }}>
-            <label className="bogo-form-label">
-              {__("Discount percentage", "bogofy")}
+            <label className="bogo-form-label" htmlFor="bogo-discount-value">
+              {__("Discount", "bogofy")}
             </label>
             <div className="bogo-row" style={{ gap: 10 }}>
               <input
+                id="bogo-discount-value"
                 type="number"
                 className="bogo-form-input"
                 style={{ width: 90, textAlign: "center" }}
-                min="1"
-                max="100"
+                min={isFixed ? "0.01" : "1"}
+                max={isFixed ? undefined : "100"}
+                step={isFixed ? "0.01" : "1"}
                 value={formData.discount_value}
-                onChange={(e) => set("discount_value", Number(e.target.value))}
+                onChange={(e) => set("discount_value", e.target.value)}
               />
-              <span style={{ color: "var(--muted)", fontSize: 12 }}>
-                {__("% off each discounted item", "bogofy")}
-              </span>
+              <select
+                className="bogo-form-select"
+                aria-label={__("Discount type", "bogofy")}
+                value={isFixed ? "fixed" : "percentage"}
+                onChange={(e) =>
+                  setFormData((p) => ({
+                    ...p,
+                    discount_type: e.target.value,
+                    // A percentage is not an amount: ask for a new value.
+                    discount_value: "",
+                  }))
+                }
+              >
+                <option value="percentage">
+                  {__("% off each discounted item", "bogofy")}
+                </option>
+                <option value="fixed">
+                  {
+                    /* translators: %s: currency symbol */
+                    sprintf(
+                      __("%s off each discounted item", "bogofy"),
+                      currencySymbol,
+                    )
+                  }
+                </option>
+              </select>
             </div>
             {errors.discount_value && (
               <div className="bogo-form-error">{errors.discount_value}</div>

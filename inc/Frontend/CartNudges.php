@@ -377,17 +377,22 @@ class CartNudges {
 		if ( '' === $template ) {
 			$is_discount = Rule::TYPE_BUY_X_GET_X_DISCOUNTED === $rule->rule_type || Rule::DISCOUNT_FREE !== $rule->discount_type;
 
-			$template = $is_discount
+			if ( Rule::DISCOUNT_FIXED === $rule->discount_type ) {
+				/* translators: {remaining}: items still needed, {free_qty}: discounted items unlocked, {discount}: amount off each, with currency. Keep the placeholders as-is. */
+				$template = _n( 'Add {remaining} more item to get {free_qty} at {discount} off!', 'Add {remaining} more items to get {free_qty} at {discount} off!', $remaining, 'bogofy' );
+			} elseif ( $is_discount ) {
 				/* translators: {remaining}: items still needed, {free_qty}: discounted items unlocked, {discount}: discount percentage. Keep the placeholders as-is. */
-				? _n( 'Add {remaining} more item to get {free_qty} at {discount}% off!', 'Add {remaining} more items to get {free_qty} at {discount}% off!', $remaining, 'bogofy' )
+				$template = _n( 'Add {remaining} more item to get {free_qty} at {discount}% off!', 'Add {remaining} more items to get {free_qty} at {discount}% off!', $remaining, 'bogofy' );
+			} else {
 				/* translators: {remaining}: items still needed, {free_qty}: free items unlocked. Keep the placeholders as-is. */
-				: _n( 'Add {remaining} more item to get {free_qty} free!', 'Add {remaining} more items to get {free_qty} free!', $remaining, 'bogofy' );
+				$template = _n( 'Add {remaining} more item to get {free_qty} free!', 'Add {remaining} more items to get {free_qty} free!', $remaining, 'bogofy' );
+			}
 		}
 
 		$replacements = array(
 			'{remaining}' => (int) $remaining,
 			'{free_qty}'  => (int) $free_qty,
-			'{discount}'  => (float) $rule->discount_value,
+			'{discount}'  => Price::discount_value( $rule ),
 		);
 
 		return str_replace( array_keys( $replacements ), array_values( $replacements ), $template );
