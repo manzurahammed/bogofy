@@ -36,6 +36,8 @@ class Settings {
 		'show_cart_nudges'           => true,
 		'cart_nudge_text'            => '',
 		'stack_with_coupons'         => true,
+		'show_countdown'             => false,
+		'countdown_window_days'      => 7,
 	);
 
 	/**
@@ -134,6 +136,16 @@ class Settings {
 
 		if ( isset( $settings['stack_with_coupons'] ) ) {
 			$sanitized['stack_with_coupons'] = (bool) $settings['stack_with_coupons'];
+		}
+
+		if ( isset( $settings['show_countdown'] ) ) {
+			$sanitized['show_countdown'] = (bool) $settings['show_countdown'];
+		}
+
+		if ( isset( $settings['countdown_window_days'] ) ) {
+			$days = $settings['countdown_window_days'];
+
+			$sanitized['countdown_window_days'] = is_numeric( $days ) ? min( 365, max( 1, (int) $days ) ) : self::$defaults['countdown_window_days'];
 		}
 
 		return $sanitized;

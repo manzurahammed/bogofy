@@ -247,3 +247,27 @@
   font-size: 14px;
   line-height: 1.4;
 }
+
+/* ── Offer countdown (product page) ── */
+.bogo-countdown {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: baseline;
+  gap: 4px;
+  margin-top: 6px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: #fff;
+  border: 1px solid #a7f3d0;
+  color: #b45309;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.bogo-countdown[hidden] {
+  display: none;
+}
+
+.bogo-countdown__time {
+  font-variant-numeric: tabular-nums;
+}

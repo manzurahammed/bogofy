@@ -61,6 +61,42 @@ function StorefrontBadgesSection({ formData, onToggle, onChange }) {
           />
         </SettingsRow>
         <SettingsRow
+          name={__("Show a countdown for offers ending soon", "bogofy")}
+          desc={__(
+            "Adds “Ends in 2 days 04:13:22” to product page messages for offers with an end date. Uses the store's timezone.",
+            "bogofy",
+          )}
+        >
+          <ToggleButton
+            on={formData.show_countdown}
+            onClick={() => onToggle("show_countdown")}
+          />
+        </SettingsRow>
+        {formData.show_countdown && (
+          <SettingsRow
+            name={__("Countdown window", "bogofy")}
+            desc={__(
+              "Show the countdown when an offer ends within this many days.",
+              "bogofy",
+            )}
+          >
+            <span className="bogo-row" style={{ gap: 8 }}>
+              <input
+                className="bogo-form-input"
+                type="number"
+                name="countdown_window_days"
+                min={1}
+                max={365}
+                value={formData.countdown_window_days}
+                onChange={onChange}
+                style={{ width: 90 }}
+                aria-label={__("Countdown window in days", "bogofy")}
+              />
+              {__("days", "bogofy")}
+            </span>
+          </SettingsRow>
+        )}
+        <SettingsRow
           name={__("Show gift details in cart", "bogofy")}
           desc={__(
             "Style free gift rows with a badge, gift note and savings row. When off, the default cart design is used.",

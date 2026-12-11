@@ -4,8 +4,9 @@
   "description": "WooCommerce Buy One Get One (BOGO) discount plugin",
   "private": true,
   "scripts": {
-    "build": "vite build && vite build --mode cart",
+    "build": "vite build && vite build --mode cart && vite build --mode countdown",
     "build:cart": "vite build --mode cart",
+    "build:countdown": "vite build --mode countdown",
     "preview": "vite preview",
     "test": "jest",
     "test:watch": "jest --watch",
