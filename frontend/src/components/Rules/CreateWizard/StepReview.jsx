@@ -1,6 +1,7 @@
 import React from "react";
 import { __, sprintf } from "@wordpress/i18n";
 import { BoxIcon, GiftIcon, PowerIcon } from "../../Icons";
+import { discountAmountLabel } from "@/utils/discount";
 
 function ReviewBlock({ title, step, children }) {
   return (
@@ -50,8 +51,8 @@ function StepReview({
     ...selectedExcludedCategories,
   ].map((item) => item.name);
   const giftLabel = isDiscounted
-    ? /* translators: %d: discount percentage */
-      sprintf(__("%d%% off", "bogofy"), formData.discount_value)
+    ? /* translators: %s: amount off, e.g. "20%" or "$5.00" */
+      sprintf(__("%s off", "bogofy"), discountAmountLabel(formData))
     : __("100% off (Free)", "bogofy");
   return (
     <div className="bogo-wizard__card">

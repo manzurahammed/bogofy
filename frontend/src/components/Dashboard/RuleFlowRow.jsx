@@ -1,5 +1,6 @@
 import React, { memo } from "react";
 import { __, sprintf } from "@wordpress/i18n";
+import { rewardLabel } from "@/utils/discount";
 import { GiftIcon, EditIcon } from "../Icons";
 
 function RuleFlowRow({ rule, onEdit }) {
@@ -16,14 +17,7 @@ function RuleFlowRow({ rule, onEdit }) {
           <span className="bogo-flow__arrow">→</span>
           <span className="bogo-flow__node bogo-flow__node--get">
             <GiftIcon size={12} />
-            {rule.discount_type === "free"
-              ? sprintf(__("Get %d free", "bogofy"), rule.free_quantity)
-              : /* translators: 1: quantity, 2: discount percentage */
-                sprintf(
-                  __("Get %1$d at %2$s%% off", "bogofy"),
-                  rule.free_quantity,
-                  rule.discount_value,
-                )}
+            {rewardLabel(rule)}
           </span>
         </div>
       </div>

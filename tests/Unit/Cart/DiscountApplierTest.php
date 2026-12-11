@@ -700,4 +700,91 @@ class DiscountApplierTest extends TestCase {
 		$this->assertFalse( $applier->switch_gift( $cart, $rule, 30 ) );
 		$this->assertSame( array( 'gift_40' ), array_keys( $cart->cart_contents ) );
 	}
+
+	/**
+	 * Run a Buy X Get X Discounted rule (buy 2, get 1 discounted) over the lines.
+	 *
+	 * @param string $type  Discount type.
+	 * @param float  $value Discount value.
+	 * @param array  $lines Cart lines keyed by cart item key.
+	 *
+	 * @return \stdClass The cart, with prices and discounts applied.
+	 */
+	private function discounted( $type, $value, array $lines ) {
+		$rule                 = $this->rule( 2, 1, array() );
+		$rule->rule_type      = Rule::TYPE_BUY_X_GET_X_DISCOUNTED;
+		$rule->apply_to       = Rule::APPLY_ALL_PRODUCTS;
+		$rule->discount_type  = $type;
+		$rule->discount_value = $value;
+
+		$cart                = new \stdClass();
+		$cart->cart_contents = $lines;
+
+		$applier = new DiscountApplier( new EligibilityChecker(), Mockery::mock( FreeItemManagerInterface::class ) );
+		$applier->apply_discounted( $cart, $rule, $lines );
+
+		return $cart;
+	}
+
+	/**
+	 * A fixed discount takes the amount off the cheapest line.
+	 */
+	public function test_fixed_discount_takes_amount_off_cheapest_line() {
+		$cart = $this->discounted(
+			Rule::DISCOUNT_FIXED,
+			5,
+			array(
+				'a' => $this->line( 10, 2, 20 ),
+				'b' => $this->line( 11, 1, 12 ),
+			)
+		);
+
+		$this->assertSame( 7.0, $cart->cart_contents['b']['data']->get_price() );
+		$this->assertSame( 5.0, $cart->cart_contents['b'][ CartHandler::BOGO_DISCOUNT_KEY ] );
+		$this->assertSame( 20, $cart->cart_contents['a']['data']->get_price() );
+	}
+
+	/**
+	 * A fixed discount larger than the price makes the item free, never negative.
+	 */
+	public function test_fixed_discount_never_goes_below_zero() {
+		$cart = $this->discounted(
+			Rule::DISCOUNT_FIXED,
+			30,
+			array(
+				'a' => $this->line( 10, 2, 20 ),
+				'b' => $this->line( 11, 1, 12 ),
+			)
+		);
+
+		$this->assertSame( 0.0, $cart->cart_contents['b']['data']->get_price() );
+		$this->assertSame( 12.0, $cart->cart_contents['b'][ CartHandler::BOGO_DISCOUNT_KEY ] );
+	}
+
+	/**
+	 * A fixed discount on part of a line averages over the line's units.
+	 */
+	public function test_fixed_discount_on_part_of_a_line() {
+		$cart = $this->discounted( Rule::DISCOUNT_FIXED, 6, array( 'a' => $this->line( 10, 3, 20 ) ) );
+
+		$this->assertSame( 18.0, $cart->cart_contents['a']['data']->get_price() );
+		$this->assertSame( 6.0, $cart->cart_contents['a'][ CartHandler::BOGO_DISCOUNT_KEY ] );
+	}
+
+	/**
+	 * Percentage discounts work as before.
+	 */
+	public function test_percentage_discount_is_unchanged() {
+		$cart = $this->discounted(
+			Rule::DISCOUNT_PERCENTAGE,
+			50,
+			array(
+				'a' => $this->line( 10, 2, 20 ),
+				'b' => $this->line( 11, 1, 12 ),
+			)
+		);
+
+		$this->assertSame( 6.0, $cart->cart_contents['b']['data']->get_price() );
+		$this->assertSame( 6.0, $cart->cart_contents['b'][ CartHandler::BOGO_DISCOUNT_KEY ] );
+	}
 }

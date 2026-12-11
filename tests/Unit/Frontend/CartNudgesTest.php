@@ -415,6 +415,27 @@ namespace Bogofy\Tests\Unit\Frontend {
 		}
 
 		/**
+		 * Fixed-amount rules name the amount off in the nudge.
+		 */
+		public function test_fixed_discount_nudge_shows_the_amount() {
+			Functions\when( 'wp_strip_all_tags' )->alias( 'strip_tags' );
+			Functions\when( 'wc_price' )->alias(
+				static function ( $amount ) {
+					return '<span class="woocommerce-Price-amount"><bdi><span class="woocommerce-Price-currencySymbol">&#36;</span>' . number_format( $amount, 2 ) . '</bdi></span>';
+				}
+			);
+
+			$rule                 = $this->rule( Rule::TYPE_BUY_X_GET_X_DISCOUNTED );
+			$rule->discount_type  = Rule::DISCOUNT_FIXED;
+			$rule->discount_value = 5;
+
+			$this->assertSame(
+				array( 'Add 2 more items to get 1 at $5.00 off!' ),
+				$this->nudges( $rule )->get_messages( $this->cart( 1 ) )
+			);
+		}
+
+		/**
 		 * A custom template supports the {remaining} and {free_qty} placeholders.
 		 */
 		public function test_custom_template_placeholders() {
