@@ -435,7 +435,9 @@ class CartNudges {
 	 * An amount as plain text in the store's currency format.
 	 *
 	 * Messages are plain text for both carts, so wc_price()'s markup and
-	 * entities are reduced to the characters they show.
+	 * entities are reduced to the characters they show. Some symbols carry
+	 * their own space (WooCommerce's taka is "&#2547;&nbsp;"), which is trimmed
+	 * so the message's own spacing applies.
 	 *
 	 * @param float $amount Amount.
 	 *
@@ -446,6 +448,8 @@ class CartNudges {
 			return '';
 		}
 
-		return html_entity_decode( wp_strip_all_tags( wc_price( $amount ) ), ENT_QUOTES, 'UTF-8' );
+		$text = html_entity_decode( wp_strip_all_tags( wc_price( $amount ) ), ENT_QUOTES, 'UTF-8' );
+
+		return (string) preg_replace( '/^[\s\x{00A0}]+|[\s\x{00A0}]+$/u', '', $text );
 	}
 }

@@ -517,6 +517,23 @@ namespace Bogofy\Tests\Unit\Frontend {
 		}
 
 		/**
+		 * A currency symbol with its own trailing space (WooCommerce's taka) leaves no double space.
+		 */
+		public function test_spend_amount_is_trimmed() {
+			$rule = $this->minimum_rule( array( 'min_subtotal' => 50 ) );
+			Functions\when( 'wc_price' )->alias(
+				static function ( $amount ) {
+					return '<span class="woocommerce-Price-amount"><bdi>' . number_format( $amount, 2 ) . '<span class="woocommerce-Price-currencySymbol">&#2547;&nbsp;</span></bdi></span>';
+				}
+			);
+
+			$this->assertSame(
+				array( "Spend 20.00\u{09F3} more to get 1 free!" ),
+				$this->nudges( $rule )->get_messages( $this->priced_cart( 3, 10 ) )
+			);
+		}
+
+		/**
 		 * The spend nudge is still capped by what the store can grant.
 		 */
 		public function test_no_spend_nudge_when_reward_out_of_stock() {
