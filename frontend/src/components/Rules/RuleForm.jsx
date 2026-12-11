@@ -12,6 +12,7 @@ import {
   validateConditions,
 } from "./CartConditions";
 import { get } from "../../services/api";
+import { TierEditor, TIERED_TYPES, validateTiers } from "./TierEditor";
 
 /**
  * Fetch real names for saved product/category IDs so the edit
@@ -83,6 +84,7 @@ const defaultFormData = {
   status: "active",
   buy_quantity: 1,
   free_quantity: 1,
+  tiers: [],
   discount_type: "free",
   discount_value: 100,
   apply_to: "specific_products",
@@ -124,6 +126,7 @@ export function RuleForm({
           : "",
         end_date: initialData.end_date ? initialData.end_date.slice(0, 16) : "",
         conditions: conditionsToForm(initialData.conditions),
+        tiers: initialData.tiers || [],
       });
 
       // Resolve saved IDs to real product/category names.
@@ -187,6 +190,12 @@ export function RuleForm({
     if (formData.free_quantity < 1) {
       newErrors.free_quantity = __("Must be at least 1", "bogofy");
     }
+    const tierError = TIERED_TYPES.includes(formData.rule_type)
+      ? validateTiers(formData.tiers)
+      : null;
+    if (tierError) {
+      newErrors.tiers = tierError;
+    }
     if (
       formData.rule_type === "buy_x_get_x_discounted" &&
       (formData.discount_value <= 0 || formData.discount_value > 100)
@@ -232,6 +241,8 @@ export function RuleForm({
         : null,
       start_date: formData.start_date || null,
       end_date: formData.end_date || null,
+      // Tiers only apply to the types that support them.
+      tiers: TIERED_TYPES.includes(formData.rule_type) ? formData.tiers : [],
       conditions: conditionsToPayload(
         formData.conditions,
         selectedExcludedProducts,
@@ -416,6 +427,17 @@ export function RuleForm({
             </p>
           </div>
         </div>
+
+        {TIERED_TYPES.includes(formData.rule_type) && (
+          <TierEditor
+            tiers={formData.tiers}
+            onChange={(tiers) => setFormData((prev) => ({ ...prev, tiers }))}
+            buyQuantity={formData.buy_quantity}
+            freeQuantity={formData.free_quantity}
+            discounted={formData.rule_type === "buy_x_get_x_discounted"}
+            error={errors.tiers}
+          />
+        )}
       </div>
 
       {/* Products & Categories */}

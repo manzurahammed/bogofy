@@ -5,6 +5,7 @@ import { useNotification } from "../../../hooks/useNotification";
 import { goToAdmin } from "../../../utils/navigation";
 import { defaultData } from "./constants";
 import { validateConditions, conditionsToPayload } from "../CartConditions";
+import { validateTiers, TIERED_TYPES } from "../TierEditor";
 
 /**
  * Encapsulates all state and behaviour for the create-rule wizard.
@@ -63,6 +64,11 @@ export function useCreateRuleWizard() {
     }
     if (step >= 3) {
       Object.assign(errs, validateConditions(formData.conditions));
+
+      const tierError = TIERED_TYPES.includes(formData.rule_type)
+        ? validateTiers(formData.tiers)
+        : null;
+      if (tierError) errs.tiers = tierError;
     }
     setErrors(errs);
     return Object.keys(errs).length === 0;
@@ -100,6 +106,8 @@ export function useCreateRuleWizard() {
         max_free_qty: formData.max_free_qty
           ? Number(formData.max_free_qty)
           : null,
+        // Tiers only apply to the types that support them.
+        tiers: TIERED_TYPES.includes(formData.rule_type) ? formData.tiers : [],
         start_date: formData.start_date || null,
         end_date: formData.end_date || null,
         conditions: conditionsToPayload(

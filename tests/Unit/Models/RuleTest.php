@@ -450,4 +450,99 @@ class RuleTest extends TestCase {
 		$rule->conditions['exclude_sale_items'] = true;
 		$this->assertTrue( $rule->excludes_product( array( 6 ), array( 9 ), true ) );
 	}
+
+	/**
+	 * Tiers round-trip as an ordered list, and the first tier is the rule's base terms.
+	 */
+	public function test_tiers_are_read_and_written() {
+		$rule = Rule::from_db(
+			array(
+				'rule_type' => Rule::TYPE_BUY_X_GET_X,
+				'tiers'     => '[{"buy":2,"free":1},{"buy":"4","free":"3"}]',
+			)
+		);
+
+		$this->assertSame(
+			array(
+				array(
+					'buy'  => 2,
+					'free' => 1,
+				),
+				array(
+					'buy'  => 4,
+					'free' => 3,
+				),
+			),
+			$rule->tiers
+		);
+		$this->assertSame( array(), Rule::from_db( array( 'tiers' => null ) )->tiers );
+
+		$rule = Rule::from_request(
+			array(
+				'title'         => 'Tiers',
+				'rule_type'     => Rule::TYPE_BUY_X_GET_X,
+				'buy_quantity'  => 9,
+				'free_quantity' => 9,
+				'tiers'         => array(
+					array(
+						'buy'  => '3',
+						'free' => '1',
+					),
+					array(
+						'buy'  => 6,
+						'free' => 3,
+					),
+				),
+			)
+		);
+
+		$this->assertSame( 3, $rule->buy_quantity );
+		$this->assertSame( 1, $rule->free_quantity );
+		$this->assertSame( '[{"buy":3,"free":1},{"buy":6,"free":3}]', $rule->to_db_array()['tiers'] );
+		$this->assertSame( 6, $rule->to_array()['tiers'][1]['buy'] );
+		$this->assertNull( Rule::from_request( array( 'title' => 'x' ) )->to_db_array()['tiers'] );
+	}
+
+	/**
+	 * Tiers need increasing buy quantities, a free quantity, and a type that supports them.
+	 */
+	public function test_tier_validation() {
+		$tiers = static function ( array $pairs ) {
+			return array_map(
+				static function ( $pair ) {
+					return array(
+						'buy'  => $pair[0],
+						'free' => $pair[1],
+					);
+				},
+				$pairs
+			);
+		};
+		$base  = array(
+			'title'     => 'Tiers',
+			'rule_type' => Rule::TYPE_BUY_X_GET_X,
+		);
+
+		$this->assertTrue( Rule::from_request( $base + array( 'tiers' => $tiers( array( array( 2, 1 ), array( 4, 3 ) ) ) ) )->validate() );
+
+		$cases = array(
+			'same buy twice'  => array( array( 2, 1 ), array( 2, 3 ) ),
+			'decreasing buy'  => array( array( 4, 3 ), array( 2, 1 ) ),
+			'no free'         => array( array( 2, 0 ), array( 4, 3 ) ),
+		);
+
+		foreach ( $cases as $label => $pairs ) {
+			$result = Rule::from_request( $base + array( 'tiers' => $tiers( $pairs ) ) )->validate();
+			$this->assertSame( 'invalid_tiers', $result instanceof \WP_Error ? $result->get_error_code() : 'valid', $label );
+		}
+
+		$gift = Rule::from_request(
+			array(
+				'title'     => 'Tiers',
+				'rule_type' => Rule::TYPE_BUY_X_GET_Y,
+				'tiers'     => $tiers( array( array( 2, 1 ), array( 4, 3 ) ) ),
+			)
+		);
+		$this->assertSame( 'invalid_tiers', $gift->validate()->get_error_code() );
+	}
 }

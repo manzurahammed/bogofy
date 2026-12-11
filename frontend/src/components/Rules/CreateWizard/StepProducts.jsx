@@ -3,6 +3,7 @@ import { __ } from "@wordpress/i18n";
 import { ProductSearch } from "../../Shared/ProductSearch";
 import { CategorySearch } from "../../Shared/CategorySearch";
 import { CheckIcon, GiftIcon } from "../../Icons";
+import { TIERED_TYPES } from "../TierEditor";
 
 // Step 2: Products
 function StepProducts({
@@ -16,6 +17,8 @@ function StepProducts({
   setSelectedCategories,
   errors,
 }) {
+  const hasTiers =
+    TIERED_TYPES.includes(formData.rule_type) && formData.tiers.length > 0;
   const showFreeSelector =
     formData.rule_type === "buy_x_get_y" ||
     formData.rule_type === "buy_cat_get_free";
@@ -104,6 +107,7 @@ function StepProducts({
             style={{ width: 70, textAlign: "center" }}
             min="1"
             value={formData.buy_quantity}
+            disabled={hasTiers}
             onChange={(e) =>
               setFormData((p) => ({
                 ...p,
@@ -112,7 +116,9 @@ function StepProducts({
             }
           />
           <span style={{ color: "var(--muted)", fontSize: 12 }}>
-            {__("items in cart", "bogofy")}
+            {hasTiers
+              ? __("set by the quantity tiers in Options", "bogofy")
+              : __("items in cart", "bogofy")}
           </span>
         </div>
       </div>

@@ -41,6 +41,7 @@ export const defaultData = {
   free_product_ids: [],
   category_ids: [],
   max_free_qty: "",
+  tiers: [],
   message_template: "",
   priority: 10,
   start_date: "",

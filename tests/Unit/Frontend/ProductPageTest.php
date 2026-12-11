@@ -80,4 +80,44 @@ class ProductPageTest extends TestCase {
 			'discounted' => array( Rule::TYPE_BUY_X_GET_X_DISCOUNTED, 20, '20% off' ),
 		);
 	}
+
+	/**
+	 * A tiered rule lists its tiers, and the badge names the entry tier and the top reward.
+	 */
+	public function test_tiered_rule_messages() {
+		$rule = \Bogofy\Models\Rule::from_request(
+			array(
+				'title'     => 'Tiers',
+				'rule_type' => Rule::TYPE_BUY_X_GET_X,
+				'tiers'     => array(
+					array(
+						'buy'  => 2,
+						'free' => 1,
+					),
+					array(
+						'buy'  => 4,
+						'free' => 3,
+					),
+				),
+			)
+		);
+
+		$page = new ProductPage( $this->createMock( RuleRepository::class ) );
+		$call = function ( $name ) use ( $page, $rule ) {
+			$method = new \ReflectionMethod( $page, $name );
+			if ( PHP_VERSION_ID < 80100 ) {
+				$method->setAccessible( true );
+			}
+			return $method->invoke( $page, $rule );
+		};
+
+		$this->assertSame( 'Buy 2, get 1 free · Buy 4, get 3 free', $call( 'get_default_message' ) );
+		$this->assertSame( 'Buy 2+ Get up to 3 Free', $call( 'get_badge_label' ) );
+
+		$rule->rule_type      = Rule::TYPE_BUY_X_GET_X_DISCOUNTED;
+		$rule->discount_value = 50;
+
+		$this->assertSame( 'Buy 2, get 1 at 50% off · Buy 4, get 3 at 50% off', $call( 'get_default_message' ) );
+		$this->assertSame( 'Buy 2+ Get up to 3 at 50% off', $call( 'get_badge_label' ) );
+	}
 }

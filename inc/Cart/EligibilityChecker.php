@@ -267,7 +267,8 @@ class EligibilityChecker implements EligibilityCheckerInterface {
 	/**
 	 * Free units a quantity of bought items earns under the rule's own terms.
 	 *
-	 * Counts whole sets of buy_quantity and applies max_free_qty, but not the
+	 * Counts whole sets of buy_quantity, or takes the highest tier reached for a
+	 * tiered rule, and applies max_free_qty, but not the
 	 * `bogofy_free_quantity` filter, which needs real cart items.
 	 *
 	 * @param int  $total_quantity Bought quantity.
@@ -276,8 +277,18 @@ class EligibilityChecker implements EligibilityCheckerInterface {
 	 * @return int
 	 */
 	private function earned_free_quantity( $total_quantity, Rule $rule ) {
-		$sets          = (int) floor( $total_quantity / max( 1, $rule->buy_quantity ) );
-		$free_quantity = $sets * $rule->free_quantity;
+		if ( $rule->tiers ) {
+			// The highest tier reached applies once.
+			$free_quantity = 0;
+			foreach ( $rule->tiers as $tier ) {
+				if ( $total_quantity >= $tier['buy'] ) {
+					$free_quantity = $tier['free'];
+				}
+			}
+		} else {
+			$sets          = (int) floor( $total_quantity / max( 1, $rule->buy_quantity ) );
+			$free_quantity = $sets * $rule->free_quantity;
+		}
 
 		if ( null !== $rule->max_free_qty && $free_quantity > $rule->max_free_qty ) {
 			$free_quantity = $rule->max_free_qty;
@@ -290,9 +301,10 @@ class EligibilityChecker implements EligibilityCheckerInterface {
 	 * Work out what the next partly-met set of a rule would unlock.
 	 *
 	 * Uses the same set math as calculate_free_quantity(): with a "buy 2" rule and
-	 * 3 eligible items, 1 more item completes the next set. Returns null when the
-	 * cart has no eligible items, sits exactly on a set boundary, or the rule's
-	 * max free quantity is already reached. For discounted rules the unlocked
+	 * 3 eligible items, 1 more item completes the next set. A tiered rule points
+	 * at its next tier instead. Returns null when the cart has no eligible items,
+	 * sits exactly on a set boundary, is past the top tier, or the rule's max
+	 * free quantity is already reached. For discounted rules the unlocked
 	 * quantity is limited to items that will actually be in the cart.
 	 *
 	 * @since 2.2.0
@@ -309,16 +321,14 @@ class EligibilityChecker implements EligibilityCheckerInterface {
 			$total_quantity += (int) $cart_item['quantity'];
 		}
 
-		$buy_quantity = max( 1, (int) $rule->buy_quantity );
-		$into_set     = $total_quantity % $buy_quantity;
+		$remaining = $this->quantity_to_next_reward( $total_quantity, $rule );
 
-		if ( 0 === $total_quantity || 0 === $into_set ) {
+		if ( 0 === $total_quantity || null === $remaining ) {
 			return null;
 		}
 
 		// The rule's own terms, unfiltered: `bogofy_free_quantity` callbacks expect
 		// real cart items, and a projected cart has none to give them.
-		$remaining    = $buy_quantity - $into_set;
 		$current_free = $this->earned_free_quantity( $total_quantity, $rule );
 		$next_total   = $total_quantity + $remaining;
 		$next_free    = $this->earned_free_quantity( $next_total, $rule );
@@ -341,6 +351,33 @@ class EligibilityChecker implements EligibilityCheckerInterface {
 			'remaining' => $remaining,
 			'free_qty'  => $free_quantity,
 		);
+	}
+
+	/**
+	 * Items still needed to reach the rule's next reward.
+	 *
+	 * The next tier for a tiered rule, otherwise the rest of the current set.
+	 *
+	 * @param int  $total_quantity Eligible quantity in the cart.
+	 * @param Rule $rule           Rule object.
+	 *
+	 * @return int|null Null when the cart sits on a set boundary or past the top tier.
+	 */
+	private function quantity_to_next_reward( $total_quantity, Rule $rule ) {
+		if ( $rule->tiers ) {
+			foreach ( $rule->tiers as $tier ) {
+				if ( $tier['buy'] > $total_quantity ) {
+					return $tier['buy'] - $total_quantity;
+				}
+			}
+
+			return null;
+		}
+
+		$buy_quantity = max( 1, (int) $rule->buy_quantity );
+		$into_set     = $total_quantity % $buy_quantity;
+
+		return 0 === $into_set ? null : $buy_quantity - $into_set;
 	}
 
 	/**
