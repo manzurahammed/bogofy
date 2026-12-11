@@ -26,6 +26,12 @@ export const ruleTypes = [
     desc: __("Extra identical items get a percentage discount.", "bogofy"),
     vis: "same",
   },
+  {
+    value: "buy_mix_match",
+    label: __("Mix & match", "bogofy"),
+    desc: __("Any N items from a group; the cheapest are free.", "bogofy"),
+    vis: "same",
+  },
 ];
 
 export const defaultData = {

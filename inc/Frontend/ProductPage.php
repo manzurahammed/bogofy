@@ -121,6 +121,18 @@ class ProductPage {
 	 * @return string
 	 */
 	private function get_badge_label( Rule $rule ) {
+		if ( Rule::TYPE_BUY_MIX_MATCH === $rule->rule_type ) {
+			return Rule::DISCOUNT_FREE === $rule->discount_type
+				/* translators: %d: items in a set */
+				? sprintf( __( 'Buy any %d, cheapest free', 'bogofy' ), $rule->buy_quantity )
+				: sprintf(
+					/* translators: 1: items in a set, 2: discount percentage */
+					__( 'Buy any %1$d, cheapest %2$d%% off', 'bogofy' ),
+					$rule->buy_quantity,
+					$rule->discount_value
+				);
+		}
+
 		if ( Rule::TYPE_BUY_X_GET_X_DISCOUNTED === $rule->rule_type ) {
 			return sprintf(
 				/* translators: 1: buy quantity, 2: free quantity, 3: discount percentage */
@@ -236,6 +248,22 @@ class ProductPage {
 					$rule->buy_quantity,
 					$rule->free_quantity
 				);
+
+			case Rule::TYPE_BUY_MIX_MATCH:
+				return Rule::DISCOUNT_FREE === $rule->discount_type
+					? sprintf(
+						/* translators: 1: items in a set, 2: free items per set */
+						__( 'Buy any %1$d, get the cheapest %2$d FREE!', 'bogofy' ),
+						$rule->buy_quantity,
+						$rule->free_quantity
+					)
+					: sprintf(
+						/* translators: 1: items in a set, 2: discounted items per set, 3: discount percentage */
+						__( 'Buy any %1$d, get the cheapest %2$d at %3$d%% OFF!', 'bogofy' ),
+						$rule->buy_quantity,
+						$rule->free_quantity,
+						$rule->discount_value
+					);
 
 			case Rule::TYPE_BUY_X_GET_X_DISCOUNTED:
 				return sprintf(

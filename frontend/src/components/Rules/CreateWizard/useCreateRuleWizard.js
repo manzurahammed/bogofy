@@ -54,9 +54,21 @@ export function useCreateRuleWizard() {
     ) {
       errs.free_products = __("Select at least one gift product", "bogofy");
     }
+    if (step >= 2 && formData.rule_type === "buy_mix_match") {
+      if (formData.buy_quantity < 2) {
+        errs.buy_quantity = __("A set needs at least 2 items", "bogofy");
+      } else if (formData.free_quantity >= formData.buy_quantity) {
+        errs.free_quantity = __(
+          "Fewer items than the set must get the discount",
+          "bogofy",
+        );
+      }
+    }
     if (
       step >= 2 &&
-      formData.rule_type === "buy_x_get_x_discounted" &&
+      (formData.rule_type === "buy_x_get_x_discounted" ||
+        (formData.rule_type === "buy_mix_match" &&
+          formData.discount_type === "percentage")) &&
       (formData.discount_value <= 0 || formData.discount_value > 100)
     ) {
       errs.discount_value = __("Enter a discount between 1 and 100", "bogofy");

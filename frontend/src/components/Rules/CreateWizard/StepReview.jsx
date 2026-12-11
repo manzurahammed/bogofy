@@ -43,7 +43,11 @@ function StepReview({
   isLoading,
 }) {
   const isCategoryTrigger = formData.apply_to === "specific_categories";
-  const isDiscounted = formData.rule_type === "buy_x_get_x_discounted";
+  const isDiscounted =
+    formData.rule_type === "buy_x_get_x_discounted" ||
+    (formData.rule_type === "buy_mix_match" &&
+      formData.discount_type === "percentage");
+  const isMixMatch = formData.rule_type === "buy_mix_match";
   const conditions = formData.conditions || {};
   const excludedNames = [
     ...selectedExcludedProducts,
@@ -71,13 +75,19 @@ function StepReview({
             {/* translators: %d: quantity */}
             <span className="bogo-flow__node">
               <BoxIcon size={12} />{" "}
-              {sprintf(__("Buy %d", "bogofy"), formData.buy_quantity)}
+              {isMixMatch
+                ? /* translators: %d: items in a set */
+                  sprintf(__("Buy any %d", "bogofy"), formData.buy_quantity)
+                : sprintf(__("Buy %d", "bogofy"), formData.buy_quantity)}
             </span>
             <span className="bogo-flow__arrow">→</span>
             {/* translators: %d: quantity */}
             <span className="bogo-flow__node bogo-flow__node--get">
               <GiftIcon size={12} />{" "}
-              {sprintf(__("Get %d free", "bogofy"), formData.free_quantity)}
+              {isMixMatch
+                ? /* translators: %d: discounted items per set */
+                  sprintf(__("Cheapest %d", "bogofy"), formData.free_quantity)
+                : sprintf(__("Get %d free", "bogofy"), formData.free_quantity)}
             </span>
           </div>
         </ReviewBlock>

@@ -68,13 +68,17 @@ class DiscountApplier implements DiscountApplierInterface {
 				break;
 
 			case Rule::TYPE_BUY_X_GET_X_DISCOUNTED:
+			case Rule::TYPE_BUY_MIX_MATCH:
 				// No free line to add; discount is applied during totals calculation.
 				break;
 		}
 	}
 
 	/**
-	 * Apply a "Buy X Get X Discounted" rule to existing eligible lines.
+	 * Apply a rule that discounts existing lines: "Buy X Get X Discounted" or mix & match.
+	 *
+	 * The cheapest eligible units are discounted, one set at a time, whichever
+	 * products they are.
 	 *
 	 * @param \WC_Cart $cart           Cart object.
 	 * @param Rule     $rule           Rule object.
@@ -405,7 +409,7 @@ class DiscountApplier implements DiscountApplierInterface {
 
 		$remaining_discount = $discount_qty;
 
-		$discount_percent = (float) $rule->discount_value;
+		$discount_percent = $rule->in_place_discount_percent();
 
 		foreach ( $eligible_items as $cart_item_key => $cart_item ) {
 			if ( $remaining_discount <= 0 ) {

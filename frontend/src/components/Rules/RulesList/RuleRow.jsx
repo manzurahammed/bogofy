@@ -6,6 +6,7 @@ const ruleTypeLabels = {
   buy_x_get_x: __("Buy X Get X Free", "bogofy"),
   buy_x_get_y: __("Buy X Get Y Free", "bogofy"),
   buy_cat_get_free: __("Category Bogofy", "bogofy"),
+  buy_mix_match: __("Mix & Match", "bogofy"),
   buy_x_get_x_discounted: __("Buy X Get X Discounted", "bogofy"),
 };
 

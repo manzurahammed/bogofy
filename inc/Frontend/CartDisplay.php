@@ -67,7 +67,7 @@ class CartDisplay {
 		}
 
 		if ( ! CartHandler::is_bogo_item( $cart_item ) ) {
-			return $item_data;
+			return $this->add_discount_note( $item_data, $cart_item );
 		}
 
 		$rule  = $this->get_rule( $cart_item );
@@ -94,6 +94,42 @@ class CartDisplay {
 		$item_data[] = array(
 			'key'     => '',
 			'value'   => implode( '<br>', $notes ),
+			'display' => '',
+		);
+
+		return $item_data;
+	}
+
+	/**
+	 * Note which rule discounted a paid line, and by how much.
+	 *
+	 * Lines a mix & match or discounted rule priced in place carry the rule ID
+	 * and their total saving; lines the rule only counted carry no saving.
+	 *
+	 * @since 2.3.0
+	 *
+	 * @param array $item_data Existing cart item data.
+	 * @param array $cart_item Cart item.
+	 *
+	 * @return array
+	 */
+	private function add_discount_note( $item_data, $cart_item ) {
+		$saving = CartHandler::get_bogo_discount( $cart_item );
+
+		if ( empty( $cart_item[ CartHandler::BOGO_RULE_KEY ] ) || $saving <= 0 ) {
+			return $item_data;
+		}
+
+		$rule = $this->get_rule( $cart_item );
+
+		$item_data[] = array(
+			'key'     => '',
+			'value'   => sprintf(
+				/* translators: 1: rule name, 2: amount saved on this line */
+				esc_html__( '🏷️ %1$s · you save %2$s', 'bogofy' ),
+				'<strong>' . esc_html( $rule ? $rule->title : __( 'Offer', 'bogofy' ) ) . '</strong>',
+				wp_kses_post( wc_price( $saving ) )
+			),
 			'display' => '',
 		);
 

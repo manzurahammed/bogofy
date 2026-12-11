@@ -323,9 +323,9 @@ class EligibilityChecker implements EligibilityCheckerInterface {
 		$next_total   = $total_quantity + $remaining;
 		$next_free    = $this->earned_free_quantity( $next_total, $rule );
 
-		// Discounted rules discount the bought items themselves, so they can never
-		// discount more items than are in the cart.
-		if ( Rule::TYPE_BUY_X_GET_X_DISCOUNTED === $rule->rule_type ) {
+		// Discounted and mix & match rules discount the bought items themselves,
+		// so they can never discount more items than are in the cart.
+		if ( $rule->discounts_in_place() ) {
 			$current_free = min( $current_free, $total_quantity );
 			$next_free    = min( $next_free, $next_total );
 		}

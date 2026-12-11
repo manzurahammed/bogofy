@@ -179,4 +179,45 @@ class CartDisplayTest extends TestCase {
 
 		$this->assertSame( $existing, $out );
 	}
+
+	/**
+	 * A line a rule discounted in place names the rule and the saving.
+	 */
+	public function test_discounted_line_names_the_rule_and_saving() {
+		Monkey\Functions\when( 'wc_price' )->alias(
+			static function ( $amount ) {
+				return '<span class="amount">$' . number_format( $amount, 2 ) . '</span>';
+			}
+		);
+
+		$rule        = new Rule();
+		$rule->title = 'Summer mix';
+
+		$out = $this->display_with_rule( $rule )->add_item_data(
+			array(),
+			array(
+				CartHandler::BOGO_RULE_KEY     => 9,
+				CartHandler::BOGO_DISCOUNT_KEY => 12.0,
+			)
+		);
+
+		$this->assertCount( 1, $out );
+		$this->assertStringContainsString( 'Summer mix', $out[0]['value'] );
+		$this->assertStringContainsString( '$12.00', $out[0]['value'] );
+	}
+
+	/**
+	 * A line a rule counted but didn't discount gets no note.
+	 */
+	public function test_undiscounted_rule_line_gets_no_note() {
+		$out = $this->display_with_rule( new Rule() )->add_item_data(
+			array(),
+			array(
+				CartHandler::BOGO_RULE_KEY     => 9,
+				CartHandler::BOGO_DISCOUNT_KEY => 0.0,
+			)
+		);
+
+		$this->assertSame( array(), $out );
+	}
 }

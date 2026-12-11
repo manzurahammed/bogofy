@@ -13,7 +13,10 @@ function StepOptions({
   errors,
 }) {
   const set = (key, value) => setFormData((p) => ({ ...p, [key]: value }));
-  const isDiscounted = formData.rule_type === "buy_x_get_x_discounted";
+  const isMixMatch = formData.rule_type === "buy_mix_match";
+  const showPercentage =
+    formData.rule_type === "buy_x_get_x_discounted" ||
+    (isMixMatch && formData.discount_type === "percentage");
 
   return (
     <>
@@ -26,7 +29,27 @@ function StepOptions({
           )}
         </div>
 
-        {isDiscounted && (
+        {isMixMatch && (
+          <div style={{ marginTop: 16 }}>
+            <label className="bogo-form-label" htmlFor="bogo-wizard-mix-reward">
+              {__("Cheapest items get", "bogofy")}
+            </label>
+            <select
+              id="bogo-wizard-mix-reward"
+              className="bogo-form-input"
+              style={{ width: 200 }}
+              value={formData.discount_type}
+              onChange={(e) => set("discount_type", e.target.value)}
+            >
+              <option value="free">{__("Free", "bogofy")}</option>
+              <option value="percentage">
+                {__("A percentage off", "bogofy")}
+              </option>
+            </select>
+          </div>
+        )}
+
+        {showPercentage && (
           <div style={{ marginTop: 16 }}>
             <label className="bogo-form-label">
               {__("Discount percentage", "bogofy")}
