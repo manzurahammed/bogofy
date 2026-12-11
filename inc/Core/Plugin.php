@@ -19,6 +19,7 @@ use Bogofy\Frontend\CartDisplay;
 use Bogofy\Frontend\CartNudges;
 use Bogofy\Frontend\StoreApi;
 use Bogofy\Models\RuleRepository;
+use Bogofy\Orders\OrderDisplay;
 use Bogofy\Orders\OrderTracker;
 use Bogofy\Database\Migrator;
 
@@ -233,6 +234,11 @@ class Plugin {
 		$order_tracker = $this->container->get( OrderTracker::class );
 		$this->loader->register_action( 'woocommerce_checkout_create_order_line_item', $order_tracker, 'persist_line_meta', 20, 3 );
 		$this->loader->register_action( 'woocommerce_order_status_changed', $order_tracker, 'on_status_changed', 20, 4 );
+
+		// Order display: the gift label in emails and My Account, the rule in the admin.
+		$order_display = new OrderDisplay( $this->container->get( RuleRepository::class ) );
+		$this->loader->register_filter( 'woocommerce_order_item_get_formatted_meta_data', $order_display, 'add_gift_label', 10, 2 );
+		$this->loader->register_action( 'woocommerce_after_order_itemmeta', $order_display, 'render_admin_rule', 10, 2 );
 
 		// Storefront styles + block cart/checkout script.
 		$assets = $this->container->get( Assets::class );
