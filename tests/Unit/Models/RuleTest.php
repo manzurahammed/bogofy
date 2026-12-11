@@ -450,4 +450,48 @@ class RuleTest extends TestCase {
 		$rule->conditions['exclude_sale_items'] = true;
 		$this->assertTrue( $rule->excludes_product( array( 6 ), array( 9 ), true ) );
 	}
+
+	/**
+	 * A spend rule has no trigger: it applies to any product, one item at a time.
+	 */
+	public function test_spend_rule_is_normalised() {
+		$rule = Rule::from_request(
+			array(
+				'title'           => 'Tote',
+				'rule_type'       => Rule::TYPE_SPEND_GET_GIFT,
+				'apply_to'        => Rule::APPLY_SPECIFIC_PRODUCTS,
+				'buy_product_ids' => array( 3 ),
+				'category_ids'    => array( 4 ),
+				'buy_quantity'    => 3,
+			)
+		);
+
+		$this->assertSame( Rule::APPLY_ALL_PRODUCTS, $rule->apply_to );
+		$this->assertSame( array(), $rule->buy_product_ids );
+		$this->assertSame( array(), $rule->category_ids );
+		$this->assertSame( 1, $rule->buy_quantity );
+		$this->assertSame( 'Spend X Get a Gift', $rule->get_type_label() );
+	}
+
+	/**
+	 * A spend rule needs a threshold above zero and a gift.
+	 */
+	public function test_spend_rule_needs_a_threshold_and_a_gift() {
+		$data = array(
+			'title'            => 'Tote',
+			'rule_type'        => Rule::TYPE_SPEND_GET_GIFT,
+			'free_product_ids' => array( 50, 51 ),
+			'conditions'       => array( 'min_subtotal' => 75 ),
+		);
+
+		$rule = Rule::from_request( $data );
+		$this->assertTrue( $rule->validate() );
+		$this->assertTrue( $rule->offers_gift_choice() );
+
+		$no_threshold = Rule::from_request( array_merge( $data, array( 'conditions' => array() ) ) );
+		$this->assertSame( 'invalid_spend_threshold', $no_threshold->validate()->get_error_code() );
+
+		$no_gift = Rule::from_request( array_merge( $data, array( 'free_product_ids' => array() ) ) );
+		$this->assertSame( 'invalid_gift_products', $no_gift->validate()->get_error_code() );
+	}
 }

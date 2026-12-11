@@ -10,6 +10,7 @@ namespace Bogofy\Tests\Unit\Frontend;
 use Bogofy\Frontend\ProductPage;
 use Bogofy\Models\Rule;
 use Bogofy\Models\RuleRepository;
+use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -79,5 +80,51 @@ class ProductPageTest extends TestCase {
 			'free'       => array( Rule::TYPE_BUY_X_GET_Y, 100, 'Free' ),
 			'discounted' => array( Rule::TYPE_BUY_X_GET_X_DISCOUNTED, 20, '20% off' ),
 		);
+	}
+
+	/**
+	 * Call a private ProductPage method.
+	 *
+	 * @param string $name Method name.
+	 * @param array  $args Arguments.
+	 *
+	 * @return mixed
+	 */
+	private function call( $name, array $args ) {
+		$page   = new ProductPage( $this->createMock( RuleRepository::class ) );
+		$method = new \ReflectionMethod( $page, $name );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$method->setAccessible( true );
+		}
+
+		return $method->invokeArgs( $page, $args );
+	}
+
+	/**
+	 * A spend rule advertises its threshold and gift, not a "buy N" set.
+	 */
+	public function test_spend_rule_messages_name_the_threshold() {
+		Functions\when( 'wp_strip_all_tags' )->alias( 'strip_tags' );
+		Functions\when( 'wc_price' )->justReturn( '<span class="amount">$75.00&nbsp;</span>' );
+		Functions\when( 'wc_get_product' )->justReturn(
+			new class() {
+				public function get_name() {
+					return 'Tote';
+				}
+			}
+		);
+
+		$rule = Rule::from_request(
+			array(
+				'title'            => 'Tote',
+				'rule_type'        => Rule::TYPE_SPEND_GET_GIFT,
+				'free_product_ids' => array( 50 ),
+				'conditions'       => array( 'min_subtotal' => 75 ),
+			)
+		);
+
+		$this->assertSame( 'Free gift over $75.00', $this->call( 'get_badge_label', array( $rule ) ) );
+		$this->assertSame( 'Spend $75.00, get Tote FREE!', $this->call( 'get_default_message', array( $rule ) ) );
+		$this->assertSame( 'Over $75.00? Tote is on us', $this->call( 'parse_message_template', array( 'Over {min_spend}? {free_product} is on us', $rule ) ) );
 	}
 }

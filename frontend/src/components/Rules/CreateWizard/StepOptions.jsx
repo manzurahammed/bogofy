@@ -111,6 +111,7 @@ function StepOptions({
           selectedExcludedCategories={selectedExcludedCategories}
           setSelectedExcludedCategories={setSelectedExcludedCategories}
           errors={errors}
+          showMinSubtotal={formData.rule_type !== "spend_get_gift"}
         />
       </div>
 

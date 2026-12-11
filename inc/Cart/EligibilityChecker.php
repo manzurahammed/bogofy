@@ -267,7 +267,8 @@ class EligibilityChecker implements EligibilityCheckerInterface {
 	/**
 	 * Free units a quantity of bought items earns under the rule's own terms.
 	 *
-	 * Counts whole sets of buy_quantity and applies max_free_qty, but not the
+	 * Counts whole sets of buy_quantity (one at most for a spend rule) and
+	 * applies max_free_qty, but not the
 	 * `bogofy_free_quantity` filter, which needs real cart items.
 	 *
 	 * @param int  $total_quantity Bought quantity.
@@ -276,7 +277,13 @@ class EligibilityChecker implements EligibilityCheckerInterface {
 	 * @return int
 	 */
 	private function earned_free_quantity( $total_quantity, Rule $rule ) {
-		$sets          = (int) floor( $total_quantity / max( 1, $rule->buy_quantity ) );
+		$sets = (int) floor( $total_quantity / max( 1, $rule->buy_quantity ) );
+
+		// A spend rule's single threshold earns the gift once, however big the cart.
+		if ( Rule::TYPE_SPEND_GET_GIFT === $rule->rule_type ) {
+			$sets = min( 1, $sets );
+		}
+
 		$free_quantity = $sets * $rule->free_quantity;
 
 		if ( null !== $rule->max_free_qty && $free_quantity > $rule->max_free_qty ) {

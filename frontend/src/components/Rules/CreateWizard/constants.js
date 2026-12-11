@@ -26,6 +26,12 @@ export const ruleTypes = [
     desc: __("Extra identical items get a percentage discount.", "bogofy"),
     vis: "same",
   },
+  {
+    value: "spend_get_gift",
+    label: __("Spend X, Get a gift", "bogofy"),
+    desc: __("Gift is added once the cart reaches a spend amount.", "bogofy"),
+    vis: "gift",
+  },
 ];
 
 export const defaultData = {
