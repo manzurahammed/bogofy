@@ -35,6 +35,7 @@ namespace Bogofy\Tests\Unit\Orders {
 
 	use Bogofy\Cart\CartHandler;
 	use Bogofy\Models\RuleRepository;
+	use Bogofy\Models\RuleStatsRepository;
 	use Bogofy\Orders\OrderTracker;
 	use PHPUnit\Framework\TestCase;
 
@@ -311,6 +312,8 @@ namespace Bogofy\Tests\Unit\Orders {
 				array(
 					array( 4, '2026-12-11', 50.0 ),
 					array( 7, '2026-12-11', 10.0 ),
+					// The order once in the all-rules row, though it used two rules.
+					array( RuleStatsRepository::ALL_RULES, '2026-12-11', 60.0 ),
 				),
 				$daily->added
 			);
@@ -328,7 +331,31 @@ namespace Bogofy\Tests\Unit\Orders {
 
 			( new OrderTracker( new FakeRepo(), $daily ) )->on_status_changed( 1, 'completed', 'refunded', $order );
 
-			$this->assertSame( array( array( 4, '2026-12-01', 50.0 ) ), $daily->removed );
+			$this->assertSame(
+				array(
+					array( 4, '2026-12-01', 50.0 ),
+					array( RuleStatsRepository::ALL_RULES, '2026-12-01', 50.0 ),
+				),
+				$daily->removed
+			);
+		}
+
+		/**
+		 * The dashboard's order count is the number of orders carrying the recorded marker.
+		 */
+		public function test_counts_each_recorded_order_once() {
+			\Brain\Monkey\Functions\expect( 'wc_get_orders' )
+				->once()
+				->with(
+					\Mockery::on(
+						static function ( $args ) {
+							return true === $args['paginate'] && OrderTracker::RECORDED_META === $args['meta_query'][0]['key'];
+						}
+					)
+				)
+				->andReturn( (object) array( 'total' => 3 ) );
+
+			$this->assertSame( 3, OrderTracker::count_recorded_orders() );
 		}
 
 		/**

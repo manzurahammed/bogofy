@@ -263,4 +263,20 @@ class ProductPageTest extends TestCase {
 		$this->assertSame( 'Buy any 3, cheapest 50% off', $this->call( 'get_badge_label', $off ) );
 		$this->assertSame( 'Buy any 3, get the cheapest 1 at 50% OFF!', $this->call( 'get_default_message', $off ) );
 	}
+
+	/**
+	 * Discount rules say the discount is applied; gift rules say an item is added.
+	 */
+	public function test_subtitle_matches_how_the_offer_is_given() {
+		$discounted            = new Rule();
+		$discounted->rule_type = Rule::TYPE_BUY_X_GET_X_DISCOUNTED;
+		$mix                   = new Rule();
+		$mix->rule_type        = Rule::TYPE_BUY_MIX_MATCH;
+		$gift                  = new Rule();
+		$gift->rule_type       = Rule::TYPE_SPEND_GET_GIFT;
+
+		$this->assertSame( 'Discount applied automatically in your cart', ProductPage::message_subtitle( $discounted ) );
+		$this->assertSame( 'Discount applied automatically in your cart', ProductPage::message_subtitle( $mix ) );
+		$this->assertSame( 'Free item added automatically at checkout', ProductPage::message_subtitle( $gift ) );
+	}
 }

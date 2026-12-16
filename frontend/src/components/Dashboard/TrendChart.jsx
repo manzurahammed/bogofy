@@ -13,16 +13,30 @@ const parseDay = (date) => new Date(`${date}T00:00:00`);
 export const formatDay = (date, options = { month: "short", day: "numeric" }) =>
   parseDay(date).toLocaleDateString(undefined, options);
 
-/** Round a maximum up to 1, 2 or 5 × 10^n so the ticks land on readable values. */
-function niceMax(value) {
-  if (value <= 0) {
-    return 1;
+/** Round up to 1, 2 or 5 × 10^n. */
+function niceStep(value) {
+  const power = 10 ** Math.floor(Math.log10(value));
+
+  return [1, 2, 5, 10].find((m) => m * power >= value) * power;
+}
+
+/**
+ * The y-axis top and its ticks: up to five, on whole-number steps of 1, 2 or
+ * 5 × 10^n, so labels shown without decimals never repeat.
+ *
+ * @param {number} dataMax Largest value plotted.
+ * @returns {{max: number, ticks: number[]}}
+ */
+export function yScale(dataMax) {
+  const step = Math.max(1, niceStep(Math.max(dataMax, 1) / 4));
+  const max = Math.max(step, Math.ceil(dataMax / step) * step);
+  const ticks = [];
+
+  for (let t = 0; t <= max; t += step) {
+    ticks.push(t);
   }
 
-  const power = 10 ** Math.floor(Math.log10(value));
-  const step = [1, 2, 5, 10].find((m) => m * power >= value);
-
-  return step * power;
+  return { max, ticks };
 }
 
 function TrendChart({ series, metric, formatValue, label }) {
@@ -44,7 +58,7 @@ function TrendChart({ series, metric, formatValue, label }) {
   }, []);
 
   const values = series.map((point) => Number(point[metric]) || 0);
-  const max = niceMax(Math.max(...values, 0));
+  const { max, ticks } = yScale(Math.max(...values, 0));
   const plotW = width - PAD.left - PAD.right;
   const plotH = HEIGHT - PAD.top - PAD.bottom;
   const step = series.length > 1 ? plotW / (series.length - 1) : 0;
@@ -55,7 +69,6 @@ function TrendChart({ series, metric, formatValue, label }) {
     .map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`)
     .join(" ");
   const area = `${line} L${x(values.length - 1).toFixed(1)},${y(0)} L${x(0).toFixed(1)},${y(0)} Z`;
-  const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => f * max);
   const xLabels = [
     0,
     Math.floor((series.length - 1) / 2),

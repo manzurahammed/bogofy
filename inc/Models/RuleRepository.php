@@ -31,6 +31,15 @@ class RuleRepository {
 	const CACHE_KEY_ACTIVE = 'active_rules';
 
 	/**
+	 * Status filter for rules the cart applies right now.
+	 *
+	 * @since 2.3.0
+	 *
+	 * @var string
+	 */
+	const STATUS_LIVE = 'live';
+
+	/**
 	 * Invalidate cached rule data after a write.
 	 *
 	 * @return void
@@ -74,7 +83,7 @@ class RuleRepository {
 
 		// Status filter.
 		if ( ! empty( $args['status'] ) ) {
-			$where[] = $wpdb->prepare( 'status = %s', $args['status'] );
+			$where[] = $this->status_clause( $args['status'] );
 		}
 
 		// Search filter.
@@ -113,6 +122,33 @@ class RuleRepository {
 	}
 
 	/**
+	 * SQL condition for a status filter.
+	 *
+	 * "live" means what the cart applies right now: active, within its dates,
+	 * and under its usage limit. Any other value matches the stored status.
+	 *
+	 * @param string $status Status filter.
+	 *
+	 * @return string
+	 */
+	private function status_clause( $status ) {
+		global $wpdb;
+
+		if ( self::STATUS_LIVE !== $status ) {
+			return $wpdb->prepare( 'status = %s', $status );
+		}
+
+		$now = current_time( 'mysql' );
+
+		return $wpdb->prepare(
+			'(status = %s AND (start_date IS NULL OR start_date <= %s) AND (end_date IS NULL OR end_date >= %s) AND (usage_limit IS NULL OR orders_count < usage_limit))',
+			Rule::STATUS_ACTIVE,
+			$now,
+			$now
+		);
+	}
+
+	/**
 	 * Get total count of rules.
 	 *
 	 * @param array $args Query arguments.
@@ -126,7 +162,7 @@ class RuleRepository {
 		$where = array( '1=1' );
 
 		if ( ! empty( $args['status'] ) ) {
-			$where[] = $wpdb->prepare( 'status = %s', $args['status'] );
+			$where[] = $this->status_clause( $args['status'] );
 		}
 
 		if ( ! empty( $args['search'] ) ) {
@@ -447,23 +483,11 @@ class RuleRepository {
 		global $wpdb;
 
 		$table = $this->get_table();
-		$now   = current_time( 'mysql' );
+		$where = $this->status_clause( self::STATUS_LIVE );
 
+		// $table is internally controlled and $where is prepared by status_clause().
 		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		$results = $wpdb->get_results(
-			$wpdb->prepare(
-				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-				"SELECT * FROM {$table}
-				WHERE status = %s
-				AND (start_date IS NULL OR start_date <= %s)
-				AND (end_date IS NULL OR end_date >= %s)
-				AND (usage_limit IS NULL OR orders_count < usage_limit)
-				ORDER BY priority ASC",
-				Rule::STATUS_ACTIVE,
-				$now,
-				$now
-			)
-		);
+		$results = $wpdb->get_results( "SELECT * FROM {$table} WHERE {$where} ORDER BY priority ASC" );
 
 		$rules = array();
 		foreach ( $results as $row ) {

@@ -165,6 +165,35 @@ class OrderTracker {
 	}
 
 	/**
+	 * Number of orders whose Bogofy stats are recorded, each counted once.
+	 *
+	 * The per-rule counters count an order once per rule it used; this counts
+	 * the order itself. The marker is removed when an order is rolled back.
+	 *
+	 * @since 2.3.0
+	 *
+	 * @return int
+	 */
+	public static function count_recorded_orders() {
+		$result = wc_get_orders(
+			array(
+				'limit'      => 1,
+				'paginate'   => true,
+				'return'     => 'ids',
+				'status'     => 'any',
+				'meta_query' => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
+					array(
+						'key'     => self::RECORDED_META,
+						'compare' => 'EXISTS',
+					),
+				),
+			)
+		);
+
+		return is_object( $result ) ? (int) $result->total : 0;
+	}
+
+	/**
 	 * Fold an order's per-rule base-price revenue into each rule's running totals.
 	 *
 	 * @param \WC_Order $order Order object.
@@ -198,6 +227,11 @@ class OrderTracker {
 			}
 		}
 
+		// The order once in the day's all-rules total, however many rules it used.
+		if ( $this->daily ) {
+			$this->daily->add( RuleStatsRepository::ALL_RULES, $day, (float) array_sum( $revenue ) );
+		}
+
 		$order->update_meta_data( self::RECORDED_META, $day );
 		$order->save();
 	}
@@ -221,12 +255,18 @@ class OrderTracker {
 
 		$day = $this->recorded_day( $order );
 
-		foreach ( $this->revenue_by_rule( $order ) as $rule_id => $amount ) {
+		$revenue = $this->revenue_by_rule( $order );
+
+		foreach ( $revenue as $rule_id => $amount ) {
 			$this->rules->remove_order_stats( (int) $rule_id, (float) $amount );
 
 			if ( $this->daily && $day ) {
 				$this->daily->remove( (int) $rule_id, $day, (float) $amount );
 			}
+		}
+
+		if ( $this->daily && $day && $revenue ) {
+			$this->daily->remove( RuleStatsRepository::ALL_RULES, $day, (float) array_sum( $revenue ) );
 		}
 
 		$order->delete_meta_data( self::RECORDED_META );

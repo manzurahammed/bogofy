@@ -2,7 +2,12 @@ import React from "react";
 import { __, sprintf } from "@wordpress/i18n";
 import { BoxIcon, GiftIcon, PowerIcon } from "../../Icons";
 import { TIERED_TYPES } from "../TierEditor";
-import { discountAmountLabel } from "@/utils/discount";
+import {
+  discountAmountLabel,
+  formatPrice,
+  rewardLabel,
+  triggerLabel,
+} from "@/utils/discount";
 
 function ReviewBlock({ title, step, children }) {
   return (
@@ -50,6 +55,16 @@ function StepReview({
     (formData.rule_type === "buy_mix_match" &&
       formData.discount_type === "percentage");
   const isMixMatch = formData.rule_type === "buy_mix_match";
+  // Only these types add a separate gift product; the rest discount in place.
+  const grantsGift = [
+    "buy_x_get_y",
+    "buy_cat_get_free",
+    "spend_get_gift",
+  ].includes(formData.rule_type);
+  const minQuantity =
+    TIERED_TYPES.includes(formData.rule_type) && formData.tiers?.length > 0
+      ? formData.tiers[0].buy
+      : formData.buy_quantity;
   const isSpend = formData.rule_type === "spend_get_gift";
   const conditions = formData.conditions || {};
   const excludedNames = [
@@ -77,24 +92,12 @@ function StepReview({
           <div className="bogo-flow">
             {/* translators: %d: quantity */}
             <span className="bogo-flow__node">
-              <BoxIcon size={12} />{" "}
-              {isSpend
-                ? /* translators: %s: amount to spend */
-                  sprintf(__("Spend %s", "bogofy"), conditions.min_subtotal)
-                : isMixMatch
-                  ? /* translators: %d: items in a set */
-                    sprintf(__("Buy any %d", "bogofy"), formData.buy_quantity)
-                  : /* translators: %d: quantity */
-                    sprintf(__("Buy %d", "bogofy"), formData.buy_quantity)}
+              <BoxIcon size={12} /> {triggerLabel(formData)}
             </span>
             <span className="bogo-flow__arrow">→</span>
             {/* translators: %d: quantity */}
             <span className="bogo-flow__node bogo-flow__node--get">
-              <GiftIcon size={12} />{" "}
-              {isMixMatch
-                ? /* translators: %d: discounted items per set */
-                  sprintf(__("Cheapest %d", "bogofy"), formData.free_quantity)
-                : sprintf(__("Get %d free", "bogofy"), formData.free_quantity)}
+              <GiftIcon size={12} /> {rewardLabel(formData)}
             </span>
           </div>
         </ReviewBlock>
@@ -132,7 +135,7 @@ function StepReview({
               {sprintf(
                 /* translators: %s: amount to spend */
                 __("Cart subtotal of %s or more", "bogofy"),
-                conditions.min_subtotal,
+                formatPrice(conditions.min_subtotal || 0),
               )}
             </div>
           </ReviewBlock>
@@ -179,28 +182,37 @@ function StepReview({
                 marginTop: 8,
               }}
             >
-              {sprintf(__("Min. qty: %d", "bogofy"), formData.buy_quantity)}
+              {sprintf(__("Min. qty: %d", "bogofy"), minQuantity)}
             </div>
           </ReviewBlock>
         )}
-        <ReviewBlock title={__("Gift products", "bogofy")} step="2">
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-            {selectedFreeProducts.length > 0 ? (
-              selectedFreeProducts.map((p) => (
-                <span key={p.id} className="bogo-product-pill">
-                  <span className="bogo-thumb" />
-                  {p.name}
-                </span>
-              ))
-            ) : (
-              <span style={{ color: "var(--muted)", fontSize: 12 }}>—</span>
-            )}
-          </div>
+        <ReviewBlock
+          title={
+            grantsGift
+              ? __("Gift products", "bogofy")
+              : __("Discount", "bogofy")
+          }
+          step="2"
+        >
+          {grantsGift && (
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+              {selectedFreeProducts.length > 0 ? (
+                selectedFreeProducts.map((p) => (
+                  <span key={p.id} className="bogo-product-pill">
+                    <span className="bogo-thumb" />
+                    {p.name}
+                  </span>
+                ))
+              ) : (
+                <span style={{ color: "var(--muted)", fontSize: 12 }}>—</span>
+              )}
+            </div>
+          )}
           <div
             style={{
               color: "var(--accent-ink)",
               fontSize: 11.5,
-              marginTop: 8,
+              marginTop: grantsGift ? 8 : 0,
               fontWeight: 600,
             }}
           >
