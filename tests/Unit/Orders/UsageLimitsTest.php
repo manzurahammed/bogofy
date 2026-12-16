@@ -7,57 +7,7 @@
 
 namespace {
 
-	// Same stand-ins as OrderTrackerTest; whichever file loads first defines them.
-	if ( ! class_exists( 'Bogo_Test_Order_Item' ) ) {
-		class Bogo_Test_Order_Item {
-			public $meta = array();
-			private $quantity;
-
-			public function __construct( $quantity = 1 ) {
-				$this->quantity = $quantity;
-			}
-
-			public function add_meta_data( $key, $value, $unique = false ) {
-				$this->meta[ $key ] = $value;
-			}
-
-			public function get_meta( $key ) {
-				return isset( $this->meta[ $key ] ) ? $this->meta[ $key ] : '';
-			}
-
-			public function get_quantity() {
-				return $this->quantity;
-			}
-		}
-	}
-
-	if ( ! class_exists( 'WC_Order' ) ) {
-		class WC_Order {
-			public $items = array();
-			public $meta  = array();
-			public $saves = 0;
-
-			public function get_items() {
-				return $this->items;
-			}
-
-			public function get_meta( $key ) {
-				return isset( $this->meta[ $key ] ) ? $this->meta[ $key ] : '';
-			}
-
-			public function update_meta_data( $key, $value ) {
-				$this->meta[ $key ] = $value;
-			}
-
-			public function delete_meta_data( $key ) {
-				unset( $this->meta[ $key ] );
-			}
-
-			public function save() {
-				++$this->saves;
-			}
-		}
-	}
+	require_once __DIR__ . '/order-stubs.php';
 
 	if ( ! class_exists( 'WC_Cart' ) ) {
 		class WC_Cart {
