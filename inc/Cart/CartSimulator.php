@@ -255,6 +255,6 @@ class CartSimulator {
 	private function money( $amount ) {
 		$text = html_entity_decode( wp_strip_all_tags( wc_price( $amount ) ), ENT_QUOTES, 'UTF-8' );
 
-		return trim( preg_replace( '/^[\s\x{00A0}]+|[\s\x{00A0}]+$/u', '', $text ) );
+		return trim( preg_replace( '/(?:^[\s\x{00A0}]+)|(?:[\s\x{00A0}]+$)/u', '', $text ) );
 	}
 }

@@ -60,7 +60,7 @@ class SimulatedCart extends \WC_Cart {
 			return false;
 		}
 
-		$key = md5( (string) wp_json_encode( array( (int) $product_id, (int) $variation_id, (array) $variation, (array) $cart_item_data ) ) );
+		$key = hash( 'sha256', (string) wp_json_encode( array( (int) $product_id, (int) $variation_id, (array) $variation, (array) $cart_item_data ) ) );
 
 		if ( isset( $this->cart_contents[ $key ] ) ) {
 			$this->cart_contents[ $key ]['quantity'] += $quantity;
