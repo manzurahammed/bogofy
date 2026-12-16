@@ -37,6 +37,37 @@ const cartConfig = {
   resolve: { alias: { ...srcAlias } },
 };
 
+/**
+ * The Bogofy Offers block's editor script, built like the cart script: an IIFE
+ * that uses the editor's own WordPress packages (`vite build --mode offers`).
+ */
+const offersExternals = {
+  '@wordpress/blocks': 'wp.blocks',
+  '@wordpress/element': 'wp.element',
+  '@wordpress/i18n': 'wp.i18n',
+  '@wordpress/block-editor': 'wp.blockEditor',
+  '@wordpress/components': 'wp.components',
+  '@wordpress/server-side-render': 'wp.serverSideRender',
+};
+
+const offersConfig = {
+  build: {
+    outDir: 'assets/build',
+    emptyOutDir: false,
+    lib: {
+      entry: path.resolve(__dirname, 'frontend/src/offers-block/index.js'),
+      formats: ['iife'],
+      name: 'bogofyOffersBlock',
+      fileName: () => 'offers-block.js',
+    },
+    rollupOptions: {
+      external: Object.keys(offersExternals),
+      output: { globals: offersExternals },
+    },
+  },
+  resolve: { alias: { ...srcAlias } },
+};
+
 const appConfig = {
   plugins: [react()],
   root: 'frontend',
@@ -63,4 +94,6 @@ const appConfig = {
   },
 };
 
-export default defineConfig(({ mode }) => (mode === 'cart' ? cartConfig : appConfig));
+const configs = { cart: cartConfig, offers: offersConfig };
+
+export default defineConfig(({ mode }) => configs[mode] || appConfig);
