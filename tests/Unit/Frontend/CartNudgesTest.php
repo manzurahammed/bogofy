@@ -427,6 +427,137 @@ namespace Bogofy\Tests\Unit\Frontend {
 		}
 
 		/**
+		 * A cart holding one paid line of priced units.
+		 *
+		 * @param int   $quantity Line quantity.
+		 * @param float $price    Unit price.
+		 *
+		 * @return \WC_Cart
+		 */
+		private function priced_cart( $quantity, $price ) {
+			$line             = $this->priced_line( 10, $price );
+			$line['quantity'] = $quantity;
+
+			return new \WC_Cart( array( 'a' => $line ) );
+		}
+
+		/**
+		 * A rule with the given cart minimums, and store price formatting.
+		 *
+		 * @param array  $conditions Condition overrides.
+		 * @param string $type       Rule type.
+		 *
+		 * @return Rule
+		 */
+		private function minimum_rule( array $conditions, $type = Rule::TYPE_BUY_X_GET_X ) {
+			Functions\when( 'wc_get_price_decimals' )->justReturn( 2 );
+			Functions\when( 'wp_strip_all_tags' )->alias( 'strip_tags' );
+			Functions\when( 'wc_price' )->alias(
+				static function ( $amount ) {
+					return '<span class="woocommerce-Price-amount"><bdi><span class="woocommerce-Price-currencySymbol">&#36;</span>' . number_format( $amount, 2 ) . '</bdi></span>';
+				}
+			);
+
+			$rule             = $this->rule( $type );
+			$rule->conditions = array_merge( $rule->conditions, $conditions );
+
+			return $rule;
+		}
+
+		/**
+		 * Quantity met, subtotal short: the nudge names the amount left to spend.
+		 */
+		public function test_spend_nudge_when_only_subtotal_is_short() {
+			$this->assertSame(
+				array( 'Spend $20.00 more to get 1 free!' ),
+				$this->nudges( $this->minimum_rule( array( 'min_subtotal' => 50 ) ) )->get_messages( $this->priced_cart( 3, 10 ) )
+			);
+		}
+
+		/**
+		 * Item count short: the nudge counts the items still needed.
+		 */
+		public function test_items_nudge_when_only_item_count_is_short() {
+			$this->assertSame(
+				array( 'Add 2 more items to get 1 free!' ),
+				$this->nudges( $this->minimum_rule( array( 'min_items' => 5 ) ) )->get_messages( $this->priced_cart( 3, 10 ) )
+			);
+		}
+
+		/**
+		 * Quantity and subtotal short: one nudge covers both, spend after the items.
+		 */
+		public function test_one_nudge_when_quantity_and_subtotal_are_short() {
+			$this->assertSame(
+				array( 'Add 1 more item, then spend $20.00 more, to get 1 free!' ),
+				$this->nudges( $this->minimum_rule( array( 'min_subtotal' => 50 ) ) )->get_messages( $this->priced_cart( 2, 10 ) )
+			);
+		}
+
+		/**
+		 * When the items needed also reach the minimum, the usual nudge shows.
+		 */
+		public function test_usual_nudge_when_items_also_reach_minimum() {
+			$this->assertSame(
+				array( 'Add 1 more item to get 1 free!' ),
+				$this->nudges( $this->minimum_rule( array( 'min_subtotal' => 50 ) ) )->get_messages( $this->priced_cart( 2, 30 ) )
+			);
+		}
+
+		/**
+		 * Discounted rules mention the discount in the spend nudge.
+		 */
+		public function test_spend_nudge_for_discounted_rule() {
+			$rule = $this->minimum_rule( array( 'min_subtotal' => 50 ), Rule::TYPE_BUY_X_GET_X_DISCOUNTED );
+
+			$this->assertSame(
+				array( 'Spend $20.00 more to get 1 at 50% off!' ),
+				$this->nudges( $rule )->get_messages( $this->priced_cart( 3, 10 ) )
+			);
+		}
+
+		/**
+		 * A currency symbol with its own trailing space (WooCommerce's taka) leaves no double space.
+		 */
+		public function test_spend_amount_is_trimmed() {
+			$rule = $this->minimum_rule( array( 'min_subtotal' => 50 ) );
+			Functions\when( 'wc_price' )->alias(
+				static function ( $amount ) {
+					return '<span class="woocommerce-Price-amount"><bdi>' . number_format( $amount, 2 ) . '<span class="woocommerce-Price-currencySymbol">&#2547;&nbsp;</span></bdi></span>';
+				}
+			);
+
+			$this->assertSame(
+				array( "Spend 20.00\u{09F3} more to get 1 free!" ),
+				$this->nudges( $rule )->get_messages( $this->priced_cart( 3, 10 ) )
+			);
+		}
+
+		/**
+		 * The spend nudge is still capped by what the store can grant.
+		 */
+		public function test_no_spend_nudge_when_reward_out_of_stock() {
+			$this->unavailable = array( 10 );
+
+			$this->assertSame(
+				array(),
+				$this->nudges( $this->minimum_rule( array( 'min_subtotal' => 50 ) ) )->get_messages( $this->priced_cart( 3, 10 ) )
+			);
+		}
+
+		/**
+		 * A custom "add N more" template can't state an amount, so spend nudges keep the default.
+		 */
+		public function test_spend_nudge_ignores_custom_template() {
+			$this->stub_settings( array( 'cart_nudge_text' => 'Only {remaining} to go for {free_qty} gift' ) );
+
+			$this->assertSame(
+				array( 'Spend $20.00 more to get 1 free!' ),
+				$this->nudges( $this->minimum_rule( array( 'min_subtotal' => 50 ) ) )->get_messages( $this->priced_cart( 3, 10 ) )
+			);
+		}
+
+		/**
 		 * No nudge on an exact set boundary.
 		 */
 		public function test_no_message_for_exact_set() {
