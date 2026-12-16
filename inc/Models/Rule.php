@@ -27,6 +27,7 @@ class Rule {
 	 */
 	const DISCOUNT_FREE       = 'free';
 	const DISCOUNT_PERCENTAGE = 'percentage';
+	const DISCOUNT_FIXED      = 'fixed';
 
 	/**
 	 * Apply to types.
@@ -91,7 +92,7 @@ class Rule {
 	public $discount_type = self::DISCOUNT_FREE;
 
 	/**
-	 * Discount value.
+	 * Discount value: a percentage, or a fixed amount off each unit.
 	 *
 	 * @var float
 	 */
@@ -145,6 +146,33 @@ class Rule {
 	 * @var int
 	 */
 	public $priority = 10;
+
+	/**
+	 * Most completed orders the rule may apply to in total; null for no limit.
+	 *
+	 * @since 2.3.0
+	 *
+	 * @var int|null
+	 */
+	public $usage_limit = null;
+
+	/**
+	 * Most completed orders the rule may apply to per customer; null for no limit.
+	 *
+	 * @since 2.3.0
+	 *
+	 * @var int|null
+	 */
+	public $usage_limit_per_customer = null;
+
+	/**
+	 * Whether the rule stops lower-priority rules once it grants something.
+	 *
+	 * @since 2.3.0
+	 *
+	 * @var bool
+	 */
+	public $exclusive = false;
 
 	/**
 	 * Start date.
@@ -233,6 +261,8 @@ class Rule {
 		$rule->max_free_qty     = isset( $data['max_free_qty'] ) ? absint( $data['max_free_qty'] ) : null;
 		$rule->message_template = $data['message_template'] ?? '';
 		$rule->priority         = absint( $data['priority'] ?? 10 );
+		$rule->usage_limit      = self::limit_value( $data['usage_limit'] ?? null );
+		$rule->exclusive        = ! empty( $data['exclusive'] );
 		$rule->start_date       = $data['start_date'] ?? null;
 		$rule->end_date         = $data['end_date'] ?? null;
 		$rule->created_at       = $data['created_at'] ?? '';
@@ -240,6 +270,8 @@ class Rule {
 		$rule->orders_count     = absint( $data['orders_count'] ?? 0 );
 		$rule->revenue_total    = floatval( $data['revenue_total'] ?? 0 );
 		$rule->conditions       = self::normalize_conditions( self::decode_json( $data['conditions'] ?? '' ) );
+
+		$rule->usage_limit_per_customer = self::limit_value( $data['usage_limit_per_customer'] ?? null );
 
 		return $rule;
 	}
@@ -272,9 +304,13 @@ class Rule {
 		$rule->max_free_qty     = isset( $data['max_free_qty'] ) && '' !== $data['max_free_qty'] ? absint( $data['max_free_qty'] ) : null;
 		$rule->message_template = sanitize_text_field( $data['message_template'] ?? '' );
 		$rule->priority         = absint( $data['priority'] ?? 10 );
+		$rule->usage_limit      = self::limit_value( $data['usage_limit'] ?? null );
+		$rule->exclusive        = (bool) filter_var( $data['exclusive'] ?? false, FILTER_VALIDATE_BOOLEAN );
 		$rule->start_date       = ! empty( $data['start_date'] ) ? sanitize_text_field( $data['start_date'] ) : null;
 		$rule->end_date         = ! empty( $data['end_date'] ) ? sanitize_text_field( $data['end_date'] ) : null;
 		$rule->conditions       = self::normalize_conditions( (array) ( $data['conditions'] ?? array() ) );
+
+		$rule->usage_limit_per_customer = self::limit_value( $data['usage_limit_per_customer'] ?? null );
 
 		return $rule;
 	}
@@ -316,7 +352,7 @@ class Rule {
 	 * @return array
 	 */
 	public function to_db_array() {
-		return array(
+		$data = array(
 			'title'            => $this->title,
 			'rule_type'        => $this->rule_type,
 			'status'           => $this->status,
@@ -334,7 +370,13 @@ class Rule {
 			'start_date'       => $this->start_date,
 			'end_date'         => $this->end_date,
 			'conditions'       => wp_json_encode( $this->conditions ),
+			'usage_limit'      => $this->usage_limit,
+			'exclusive'        => $this->exclusive ? 1 : 0,
 		);
+
+		$data['usage_limit_per_customer'] = $this->usage_limit_per_customer;
+
+		return $data;
 	}
 
 	/**
@@ -343,7 +385,7 @@ class Rule {
 	 * @return array
 	 */
 	public function to_array() {
-		return array(
+		$data = array(
 			'id'               => $this->id,
 			'title'            => $this->title,
 			'rule_type'        => $this->rule_type,
@@ -366,7 +408,13 @@ class Rule {
 			'orders_count'     => (int) $this->orders_count,
 			'revenue'          => (float) $this->revenue_total,
 			'conditions'       => $this->conditions,
+			'usage_limit'      => $this->usage_limit,
+			'exclusive'        => (bool) $this->exclusive,
 		);
+
+		$data['usage_limit_per_customer'] = $this->usage_limit_per_customer;
+
+		return $data;
 	}
 
 	/**
@@ -394,7 +442,7 @@ class Rule {
 			return self::invalid( 'invalid_status', __( 'Invalid status.', 'bogofy' ) );
 		}
 
-		if ( ! in_array( $this->discount_type, array( self::DISCOUNT_FREE, self::DISCOUNT_PERCENTAGE ), true ) ) {
+		if ( ! in_array( $this->discount_type, array( self::DISCOUNT_FREE, self::DISCOUNT_PERCENTAGE, self::DISCOUNT_FIXED ), true ) ) {
 			return self::invalid( 'invalid_discount_type', __( 'Invalid discount type.', 'bogofy' ) );
 		}
 
@@ -419,6 +467,22 @@ class Rule {
 		if ( self::DISCOUNT_PERCENTAGE === $this->discount_type ) {
 			if ( $this->discount_value <= 0 || $this->discount_value > 100 ) {
 				return self::invalid( 'invalid_discount', __( 'Discount percentage must be between 1 and 100.', 'bogofy' ) );
+			}
+		}
+
+		foreach ( array( $this->usage_limit, $this->usage_limit_per_customer ) as $limit ) {
+			if ( null !== $limit && $limit < 1 ) {
+				return self::invalid( 'invalid_usage_limit', __( 'A usage limit must be at least 1, or empty for no limit.', 'bogofy' ) );
+			}
+		}
+
+		if ( self::DISCOUNT_FIXED === $this->discount_type ) {
+			if ( self::TYPE_BUY_X_GET_X_DISCOUNTED !== $this->rule_type ) {
+				return self::invalid( 'invalid_discount_type', __( 'A fixed amount off is only available for Buy X Get X Discounted rules.', 'bogofy' ) );
+			}
+
+			if ( $this->discount_value <= 0 ) {
+				return self::invalid( 'invalid_discount', __( 'Discount amount must be greater than zero.', 'bogofy' ) );
 			}
 		}
 
@@ -524,6 +588,51 @@ class Rule {
 
 		return ! empty( array_intersect( $product_ids, $this->conditions['excluded_product_ids'] ) ) ||
 			! empty( array_intersect( $category_ids, $this->conditions['excluded_category_ids'] ) );
+	}
+
+	/**
+	 * A stored or submitted usage limit: null when empty, otherwise an integer.
+	 *
+	 * Negative values are kept so validate() can reject them.
+	 *
+	 * @param mixed $value Raw value.
+	 *
+	 * @return int|null
+	 */
+	private static function limit_value( $value ) {
+		if ( null === $value || '' === $value ) {
+			return null;
+		}
+
+		return (int) $value;
+	}
+
+	/**
+	 * The discount this rule takes off one unit at the given price.
+	 *
+	 * A fixed amount never exceeds the price, so a line can't go below zero.
+	 * Buy X Get X Discounted rules apply their value as a percentage unless it
+	 * is a fixed amount, even when stored as "free": rules saved that way by
+	 * the edit form have always been priced from their value.
+	 *
+	 * @since 2.3.0
+	 *
+	 * @param float $price Unit price before the discount.
+	 *
+	 * @return float
+	 */
+	public function discount_amount( $price ) {
+		$price = max( 0.0, (float) $price );
+
+		if ( self::DISCOUNT_FIXED === $this->discount_type ) {
+			return min( (float) $this->discount_value, $price );
+		}
+
+		if ( self::DISCOUNT_FREE === $this->discount_type && self::TYPE_BUY_X_GET_X_DISCOUNTED !== $this->rule_type ) {
+			return $price;
+		}
+
+		return ( $price * (float) $this->discount_value ) / 100;
 	}
 
 	/**

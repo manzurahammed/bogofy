@@ -1,6 +1,7 @@
 import React from "react";
 import { __, sprintf } from "@wordpress/i18n";
 import { BoxIcon, GiftIcon, PowerIcon } from "../../Icons";
+import { discountAmountLabel } from "@/utils/discount";
 
 function ReviewBlock({ title, step, children }) {
   return (
@@ -50,8 +51,8 @@ function StepReview({
     ...selectedExcludedCategories,
   ].map((item) => item.name);
   const giftLabel = isDiscounted
-    ? /* translators: %d: discount percentage */
-      sprintf(__("%d%% off", "bogofy"), formData.discount_value)
+    ? /* translators: %s: amount off, e.g. "20%" or "$5.00" */
+      sprintf(__("%s off", "bogofy"), discountAmountLabel(formData))
     : __("100% off (Free)", "bogofy");
   return (
     <div className="bogo-wizard__card">
@@ -168,12 +169,28 @@ function StepReview({
             <div>
               {sprintf(__("Priority: %d", "bogofy"), formData.priority)}
             </div>
+            {formData.exclusive && (
+              <div>
+                {__("Exclusive: lower-priority rules don't apply", "bogofy")}
+              </div>
+            )}
             <div>
               {formData.max_free_qty
                 ? /* translators: %s: max free items */
                   sprintf(__("Max free: %s", "bogofy"), formData.max_free_qty)
                 : __("Max free: unlimited", "bogofy")}
             </div>
+            {(formData.usage_limit || formData.usage_limit_per_customer) && (
+              <div>
+                {sprintf(
+                  /* translators: 1: total uses, 2: uses per customer */
+                  __("Uses: %1$s total, %2$s per customer", "bogofy"),
+                  formData.usage_limit || __("unlimited", "bogofy"),
+                  formData.usage_limit_per_customer ||
+                    __("unlimited", "bogofy"),
+                )}
+              </div>
+            )}
             <div>
               {formData.start_date || formData.end_date
                 ? sprintf(
