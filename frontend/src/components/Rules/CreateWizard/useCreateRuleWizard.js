@@ -5,6 +5,7 @@ import { useNotification } from "../../../hooks/useNotification";
 import { goToAdmin } from "../../../utils/navigation";
 import { defaultData } from "./constants";
 import { validateConditions, conditionsToPayload } from "../CartConditions";
+import { discountError } from "@/utils/discount";
 
 /**
  * Encapsulates all state and behaviour for the create-rule wizard.
@@ -54,12 +55,11 @@ export function useCreateRuleWizard() {
     ) {
       errs.free_products = __("Select at least one gift product", "bogofy");
     }
-    if (
-      step >= 2 &&
+    const discountProblem =
       formData.rule_type === "buy_x_get_x_discounted" &&
-      (formData.discount_value <= 0 || formData.discount_value > 100)
-    ) {
-      errs.discount_value = __("Enter a discount between 1 and 100", "bogofy");
+      discountError(formData.discount_type, formData.discount_value);
+    if (step >= 2 && discountProblem) {
+      errs.discount_value = discountProblem;
     }
     if (step >= 3) {
       Object.assign(errs, validateConditions(formData.conditions));
