@@ -65,6 +65,7 @@ class Schema {
 			orders_count BIGINT(20) UNSIGNED NOT NULL DEFAULT 0,
 			revenue_total DECIMAL(12,2) NOT NULL DEFAULT 0.00,
 			conditions TEXT,
+			tiers TEXT,
 			usage_limit INT(11) DEFAULT NULL,
 			usage_limit_per_customer INT(11) DEFAULT NULL,
 			exclusive TINYINT(1) NOT NULL DEFAULT 0,
