@@ -108,7 +108,7 @@ class Admin {
 		}
 
 		return array(
-			'symbol'            => (string) preg_replace( '/^[\s\x{00A0}]+|[\s\x{00A0}]+$/u', '', html_entity_decode( get_woocommerce_currency_symbol(), ENT_QUOTES, 'UTF-8' ) ),
+			'symbol'            => (string) preg_replace( '/(?:^[\s\x{00A0}]+)|(?:[\s\x{00A0}]+$)/u', '', html_entity_decode( get_woocommerce_currency_symbol(), ENT_QUOTES, 'UTF-8' ) ),
 			'position'          => (string) get_option( 'woocommerce_currency_pos', 'left' ),
 			'decimals'          => wc_get_price_decimals(),
 			'decimalSeparator'  => wc_get_price_decimal_separator(),
