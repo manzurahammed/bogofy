@@ -16,106 +16,154 @@ function StepProducts({
   setSelectedCategories,
   errors,
 }) {
+  const isSpend = formData.rule_type === "spend_get_gift";
   const showFreeSelector =
+    isSpend ||
     formData.rule_type === "buy_x_get_y" ||
     formData.rule_type === "buy_cat_get_free";
 
   return (
     <>
-      <div className="bogo-wizard__card">
-        <div className="bogo-wizard__title">
-          {__("Trigger products", "bogofy")}{" "}
-          <span
-            style={{
-              color: "var(--muted)",
-              fontWeight: 400,
-              fontSize: 13,
-            }}
-          >
-            {__("· “Buy X”", "bogofy")}
-          </span>
-        </div>
-        <div className="bogo-wizard__subtitle">
-          {__(
-            "Customer must add these to cart for the offer to apply.",
-            "bogofy",
+      {isSpend && (
+        <div className="bogo-wizard__card">
+          <div className="bogo-wizard__title">
+            {__("Spend threshold", "bogofy")}
+          </div>
+          <div className="bogo-wizard__subtitle">
+            {__(
+              "The gift is added once the cart subtotal reaches this amount, and removed if it drops below. Prices before Bogofy discounts; gifts and excluded products don't count.",
+              "bogofy",
+            )}
+          </div>
+          <div className="bogo-row" style={{ gap: 10, marginTop: 16 }}>
+            <label
+              className="bogo-form-label"
+              style={{ margin: 0 }}
+              htmlFor="bogo-wizard-spend-threshold"
+            >
+              {__("Spend at least", "bogofy")}
+            </label>
+            <input
+              id="bogo-wizard-spend-threshold"
+              type="number"
+              className="bogo-form-input"
+              style={{ width: 110, textAlign: "center" }}
+              min="0.01"
+              step="0.01"
+              value={formData.conditions.min_subtotal}
+              onChange={(e) =>
+                setFormData((p) => ({
+                  ...p,
+                  conditions: {
+                    ...p.conditions,
+                    min_subtotal: e.target.value,
+                  },
+                }))
+              }
+            />
+          </div>
+          {errors.min_subtotal && (
+            <div className="bogo-form-error">{errors.min_subtotal}</div>
           )}
         </div>
+      )}
 
-        <div
-          style={{
-            display: "flex",
-            gap: 6,
-            marginTop: 16,
-            marginBottom: 14,
-            flexWrap: "wrap",
-          }}
-        >
-          {[
-            { v: "specific_products", l: __("Specific products", "bogofy") },
-            { v: "specific_categories", l: __("Categories", "bogofy") },
-            { v: "all_products", l: __("Any product", "bogofy") },
-          ].map((opt) => (
-            <button
-              key={opt.v}
-              type="button"
-              className={`bogo-chip${formData.apply_to === opt.v ? " bogo-chip--selected" : ""}`}
-              onClick={() => setFormData((p) => ({ ...p, apply_to: opt.v }))}
+      {!isSpend && (
+        <div className="bogo-wizard__card">
+          <div className="bogo-wizard__title">
+            {__("Trigger products", "bogofy")}{" "}
+            <span
+              style={{
+                color: "var(--muted)",
+                fontWeight: 400,
+                fontSize: 13,
+              }}
             >
-              {formData.apply_to === opt.v && <CheckIcon size={11} />}
-              {opt.l}
-            </button>
-          ))}
-        </div>
-
-        {formData.apply_to === "specific_products" && (
-          <div style={{ marginBottom: 14 }}>
-            <ProductSearch
-              selectedProducts={selectedBuyProducts}
-              onChange={setSelectedBuyProducts}
-              placeholder={__("Search for trigger products…", "bogofy")}
-            />
-            {errors.buy_products && (
-              <div className="bogo-form-error">{errors.buy_products}</div>
+              {__("· “Buy X”", "bogofy")}
+            </span>
+          </div>
+          <div className="bogo-wizard__subtitle">
+            {__(
+              "Customer must add these to cart for the offer to apply.",
+              "bogofy",
             )}
           </div>
-        )}
 
-        {formData.apply_to === "specific_categories" && (
-          <div style={{ marginBottom: 14 }}>
-            <CategorySearch
-              selectedCategories={selectedCategories}
-              onChange={setSelectedCategories}
-              placeholder={__("Search for trigger categories…", "bogofy")}
-            />
-            {errors.categories && (
-              <div className="bogo-form-error">{errors.categories}</div>
-            )}
+          <div
+            style={{
+              display: "flex",
+              gap: 6,
+              marginTop: 16,
+              marginBottom: 14,
+              flexWrap: "wrap",
+            }}
+          >
+            {[
+              { v: "specific_products", l: __("Specific products", "bogofy") },
+              { v: "specific_categories", l: __("Categories", "bogofy") },
+              { v: "all_products", l: __("Any product", "bogofy") },
+            ].map((opt) => (
+              <button
+                key={opt.v}
+                type="button"
+                className={`bogo-chip${formData.apply_to === opt.v ? " bogo-chip--selected" : ""}`}
+                onClick={() => setFormData((p) => ({ ...p, apply_to: opt.v }))}
+              >
+                {formData.apply_to === opt.v && <CheckIcon size={11} />}
+                {opt.l}
+              </button>
+            ))}
           </div>
-        )}
 
-        <div className="bogo-row" style={{ gap: 10, marginTop: 8 }}>
-          <label className="bogo-form-label" style={{ margin: 0 }}>
-            {__("Minimum quantity to trigger", "bogofy")}
-          </label>
-          <input
-            type="number"
-            className="bogo-form-input"
-            style={{ width: 70, textAlign: "center" }}
-            min="1"
-            value={formData.buy_quantity}
-            onChange={(e) =>
-              setFormData((p) => ({
-                ...p,
-                buy_quantity: Number(e.target.value),
-              }))
-            }
-          />
-          <span style={{ color: "var(--muted)", fontSize: 12 }}>
-            {__("items in cart", "bogofy")}
-          </span>
+          {formData.apply_to === "specific_products" && (
+            <div style={{ marginBottom: 14 }}>
+              <ProductSearch
+                selectedProducts={selectedBuyProducts}
+                onChange={setSelectedBuyProducts}
+                placeholder={__("Search for trigger products…", "bogofy")}
+              />
+              {errors.buy_products && (
+                <div className="bogo-form-error">{errors.buy_products}</div>
+              )}
+            </div>
+          )}
+
+          {formData.apply_to === "specific_categories" && (
+            <div style={{ marginBottom: 14 }}>
+              <CategorySearch
+                selectedCategories={selectedCategories}
+                onChange={setSelectedCategories}
+                placeholder={__("Search for trigger categories…", "bogofy")}
+              />
+              {errors.categories && (
+                <div className="bogo-form-error">{errors.categories}</div>
+              )}
+            </div>
+          )}
+
+          <div className="bogo-row" style={{ gap: 10, marginTop: 8 }}>
+            <label className="bogo-form-label" style={{ margin: 0 }}>
+              {__("Minimum quantity to trigger", "bogofy")}
+            </label>
+            <input
+              type="number"
+              className="bogo-form-input"
+              style={{ width: 70, textAlign: "center" }}
+              min="1"
+              value={formData.buy_quantity}
+              onChange={(e) =>
+                setFormData((p) => ({
+                  ...p,
+                  buy_quantity: Number(e.target.value),
+                }))
+              }
+            />
+            <span style={{ color: "var(--muted)", fontSize: 12 }}>
+              {__("items in cart", "bogofy")}
+            </span>
+          </div>
         </div>
-      </div>
+      )}
 
       {showFreeSelector && (
         <div className="bogo-wizard__card">

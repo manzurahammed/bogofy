@@ -139,4 +139,32 @@ class ProductPageTest extends TestCase {
 	public function test_discount_placeholder_is_the_amount_for_fixed_rules() {
 		$this->assertSame( 'Save $5.00 today', $this->call( 'parse_message_template', 'Save {discount} today', $this->fixed_rule() ) );
 	}
+
+	/**
+	 * A spend rule advertises its threshold and gift, not a "buy N" set.
+	 */
+	public function test_spend_rule_messages_name_the_threshold() {
+		Functions\when( 'wp_strip_all_tags' )->alias( 'strip_tags' );
+		Functions\when( 'wc_price' )->justReturn( '<span class="amount">$75.00&nbsp;</span>' );
+		Functions\when( 'wc_get_product' )->justReturn(
+			new class() {
+				public function get_name() {
+					return 'Tote';
+				}
+			}
+		);
+
+		$rule = Rule::from_request(
+			array(
+				'title'            => 'Tote',
+				'rule_type'        => Rule::TYPE_SPEND_GET_GIFT,
+				'free_product_ids' => array( 50 ),
+				'conditions'       => array( 'min_subtotal' => 75 ),
+			)
+		);
+
+		$this->assertSame( 'Free gift over $75.00', $this->call( 'get_badge_label', $rule ) );
+		$this->assertSame( 'Spend $75.00, get Tote FREE!', $this->call( 'get_default_message', $rule ) );
+		$this->assertSame( 'Over $75.00? Tote is on us', $this->call( 'parse_message_template', 'Over {min_spend}? {free_product} is on us', $rule ) );
+	}
 }

@@ -21,6 +21,10 @@ function StepOfferType({ formData, setFormData }) {
         p.discount_value === "" || p.discount_value === undefined
           ? 100
           : p.discount_value,
+      // A spend offer has no trigger product: every paid item counts.
+      ...(ruleType === "spend_get_gift"
+        ? { apply_to: "all_products", buy_quantity: 1 }
+        : {}),
     }));
 
   return (

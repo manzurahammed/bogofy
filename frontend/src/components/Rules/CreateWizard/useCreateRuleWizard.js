@@ -28,7 +28,10 @@ export function useCreateRuleWizard() {
   const { success, error } = useNotification();
 
   const needsGiftProduct = (ruleType) =>
-    ruleType === "buy_x_get_y" || ruleType === "buy_cat_get_free";
+    ruleType === "buy_x_get_y" ||
+    ruleType === "buy_cat_get_free" ||
+    ruleType === "spend_get_gift";
+  const isSpend = formData.rule_type === "spend_get_gift";
 
   const validate = useCallback(() => {
     const errs = {};
@@ -36,6 +39,17 @@ export function useCreateRuleWizard() {
       errs.title = __("Rule name is required", "bogofy");
     if (
       step >= 2 &&
+      isSpend &&
+      !(Number(formData.conditions.min_subtotal) > 0)
+    ) {
+      errs.min_subtotal = __(
+        "Enter the amount customers must spend to get the gift",
+        "bogofy",
+      );
+    }
+    if (
+      step >= 2 &&
+      !isSpend &&
       formData.apply_to === "specific_products" &&
       selectedBuyProducts.length === 0
     ) {
@@ -43,6 +57,7 @@ export function useCreateRuleWizard() {
     }
     if (
       step >= 2 &&
+      !isSpend &&
       formData.apply_to === "specific_categories" &&
       selectedCategories.length === 0
     ) {
@@ -69,6 +84,7 @@ export function useCreateRuleWizard() {
   }, [
     formData,
     step,
+    isSpend,
     selectedBuyProducts,
     selectedFreeProducts,
     selectedCategories,

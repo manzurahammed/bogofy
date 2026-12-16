@@ -74,6 +74,14 @@ const ruleTypes = [
     label: __("Buy X Get X Discounted", "bogofy"),
     description: __("Buy N, get M at a percentage discount", "bogofy"),
   },
+  {
+    value: "spend_get_gift",
+    label: __("Spend X, Get a Gift", "bogofy"),
+    description: __(
+      "Gift is added once the cart subtotal reaches an amount",
+      "bogofy",
+    ),
+  },
 ];
 
 const applyToOptions = [
@@ -186,6 +194,8 @@ export function RuleForm({
     }
   };
 
+  const isSpend = formData.rule_type === "spend_get_gift";
+
   // A discounted rule needs a percentage or fixed discount; the rest give a
   // free item. Saving a discounted rule as "free" is what this prevents.
   const handleRuleTypeChange = (e) => {
@@ -220,12 +230,14 @@ export function RuleForm({
       newErrors.discount_value = discountProblem;
     }
     if (
+      !isSpend &&
       formData.apply_to === "specific_products" &&
       selectedBuyProducts.length === 0
     ) {
       newErrors.buy_products = __("Select at least one product", "bogofy");
     }
     if (
+      !isSpend &&
       formData.apply_to === "specific_categories" &&
       selectedCategories.length === 0
     ) {
@@ -233,12 +245,19 @@ export function RuleForm({
     }
     if (
       (formData.rule_type === "buy_x_get_y" ||
-        formData.rule_type === "buy_cat_get_free") &&
+        formData.rule_type === "buy_cat_get_free" ||
+        isSpend) &&
       selectedFreeProducts.length === 0
     ) {
       newErrors.free_products = __("Select the free product", "bogofy");
     }
     Object.assign(newErrors, validateConditions(formData.conditions));
+    if (isSpend && !(Number(formData.conditions.min_subtotal) > 0)) {
+      newErrors.min_subtotal = __(
+        "Enter the amount customers must spend to get the gift",
+        "bogofy",
+      );
+    }
 
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
@@ -269,6 +288,7 @@ export function RuleForm({
   };
 
   const showFreeProductSelector =
+    isSpend ||
     formData.rule_type === "buy_x_get_y" ||
     formData.rule_type === "buy_cat_get_free";
   const showDiscountValue = formData.rule_type === "buy_x_get_x_discounted";
@@ -344,27 +364,29 @@ export function RuleForm({
           {__("Quantities & Discount", "bogofy")}
         </h3>
         <div className="bogo-grid bogo-grid-cols-1 md:bogo-grid-cols-3 bogo-gap-4">
-          <div>
-            <label className="bogo-label">
-              {__("Buy Quantity *", "bogofy")}
-            </label>
-            <input
-              type="number"
-              name="buy_quantity"
-              value={formData.buy_quantity}
-              onChange={handleChange}
-              min="1"
-              className={clsx(
-                "bogo-input",
-                errors.buy_quantity && "bogo-border-danger-500",
+          {!isSpend && (
+            <div>
+              <label className="bogo-label">
+                {__("Buy Quantity *", "bogofy")}
+              </label>
+              <input
+                type="number"
+                name="buy_quantity"
+                value={formData.buy_quantity}
+                onChange={handleChange}
+                min="1"
+                className={clsx(
+                  "bogo-input",
+                  errors.buy_quantity && "bogo-border-danger-500",
+                )}
+              />
+              {errors.buy_quantity && (
+                <p className="bogo-text-sm bogo-text-danger-500 bogo-mt-1">
+                  {errors.buy_quantity}
+                </p>
               )}
-            />
-            {errors.buy_quantity && (
-              <p className="bogo-text-sm bogo-text-danger-500 bogo-mt-1">
-                {errors.buy_quantity}
-              </p>
-            )}
-          </div>
+            </div>
+          )}
 
           <div>
             <label className="bogo-label">
@@ -522,23 +544,64 @@ export function RuleForm({
           {__("Product Selection", "bogofy")}
         </h3>
 
-        <div className="bogo-mb-4">
-          <label className="bogo-label">{__("Apply To *", "bogofy")}</label>
-          <select
-            name="apply_to"
-            value={formData.apply_to}
-            onChange={handleChange}
-            className="bogo-select bogo-w-full md:bogo-w-64"
-          >
-            {applyToOptions.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        </div>
+        {isSpend && (
+          <div className="bogo-mb-4">
+            <label className="bogo-label" htmlFor="bogo-rule-spend-threshold">
+              {__("Spend At Least *", "bogofy")}
+            </label>
+            <input
+              id="bogo-rule-spend-threshold"
+              type="number"
+              min="0.01"
+              step="0.01"
+              value={formData.conditions.min_subtotal}
+              onChange={(e) =>
+                setFormData((prev) => ({
+                  ...prev,
+                  conditions: {
+                    ...prev.conditions,
+                    min_subtotal: e.target.value,
+                  },
+                }))
+              }
+              className={clsx(
+                "bogo-input bogo-w-full md:bogo-w-64",
+                errors.min_subtotal && "bogo-border-danger-500",
+              )}
+            />
+            <p className="bogo-text-xs bogo-text-gray-500 bogo-mt-1">
+              {__(
+                "Cart subtotal before Bogofy discounts. Gifts and excluded products don't count.",
+                "bogofy",
+              )}
+            </p>
+            {errors.min_subtotal && (
+              <p className="bogo-text-sm bogo-text-danger-500 bogo-mt-1">
+                {errors.min_subtotal}
+              </p>
+            )}
+          </div>
+        )}
 
-        {formData.apply_to === "specific_products" && (
+        {!isSpend && (
+          <div className="bogo-mb-4">
+            <label className="bogo-label">{__("Apply To *", "bogofy")}</label>
+            <select
+              name="apply_to"
+              value={formData.apply_to}
+              onChange={handleChange}
+              className="bogo-select bogo-w-full md:bogo-w-64"
+            >
+              {applyToOptions.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
+        {!isSpend && formData.apply_to === "specific_products" && (
           <div className="bogo-mb-4">
             <label className="bogo-label">
               {__("Select Products *", "bogofy")}
@@ -556,7 +619,7 @@ export function RuleForm({
           </div>
         )}
 
-        {formData.apply_to === "specific_categories" && (
+        {!isSpend && formData.apply_to === "specific_categories" && (
           <div className="bogo-mb-4">
             <label className="bogo-label">
               {__("Select Categories *", "bogofy")}
@@ -614,6 +677,7 @@ export function RuleForm({
           selectedExcludedCategories={selectedExcludedCategories}
           setSelectedExcludedCategories={setSelectedExcludedCategories}
           errors={errors}
+          showMinSubtotal={!isSpend}
         />
       </div>
 
