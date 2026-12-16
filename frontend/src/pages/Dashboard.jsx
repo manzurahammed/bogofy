@@ -7,6 +7,7 @@ import AppShell from "../components/Layout/AppShell";
 import StatsGrid from "../components/Dashboard/StatsGrid";
 import QuickActions from "../components/Dashboard/QuickActions";
 import LiveOffers from "../components/Dashboard/LiveOffers";
+import TrendsPanel from "../components/Dashboard/TrendsPanel";
 import { PlusIcon } from "../components/Icons";
 import { goToAdmin } from "../utils/navigation";
 
@@ -59,6 +60,8 @@ function Dashboard() {
       </div>
 
       <StatsGrid stats={stats} />
+
+      <TrendsPanel />
 
       <QuickActions onNavigate={goToAdmin} />
 

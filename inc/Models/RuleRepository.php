@@ -174,7 +174,7 @@ class RuleRepository {
 		$result = $wpdb->insert(
 			$this->get_table(),
 			$rule->to_db_array(),
-			array( '%s', '%s', '%s', '%d', '%d', '%s', '%f', '%s', '%s', '%s', '%s', '%d', '%s', '%d', '%s', '%s', '%s' )
+			array( '%s', '%s', '%s', '%d', '%d', '%s', '%f', '%s', '%s', '%s', '%s', '%d', '%s', '%d', '%s', '%s', '%s', '%s', '%d', '%d', '%d' )
 		);
 
 		if ( false === $result ) {
@@ -183,7 +183,19 @@ class RuleRepository {
 
 		$this->flush_cache();
 
-		return $wpdb->insert_id;
+		$id = (int) $wpdb->insert_id;
+
+		/**
+		 * Fires after a rule is created or updated.
+		 *
+		 * @since 2.3.0
+		 *
+		 * @param int  $id   Rule ID.
+		 * @param Rule $rule Saved rule.
+		 */
+		do_action( 'bogofy_rule_saved', $id, $rule );
+
+		return $id;
 	}
 
 	/**
@@ -200,11 +212,16 @@ class RuleRepository {
 			$this->get_table(),
 			$rule->to_db_array(),
 			array( 'id' => $rule->id ),
-			array( '%s', '%s', '%s', '%d', '%d', '%s', '%f', '%s', '%s', '%s', '%s', '%d', '%s', '%d', '%s', '%s', '%s' ),
+			array( '%s', '%s', '%s', '%d', '%d', '%s', '%f', '%s', '%s', '%s', '%s', '%d', '%s', '%d', '%s', '%s', '%s', '%s', '%d', '%d', '%d' ),
 			array( '%d' )
 		);
 
 		$this->flush_cache();
+
+		if ( false !== $result ) {
+			/** This action is documented in inc/Models/RuleRepository.php */
+			do_action( 'bogofy_rule_saved', (int) $rule->id, $rule );
+		}
 
 		return false !== $result;
 	}
@@ -226,6 +243,17 @@ class RuleRepository {
 		);
 
 		$this->flush_cache();
+
+		if ( $result ) {
+			/**
+			 * Fires after a rule is deleted.
+			 *
+			 * @since 2.3.0
+			 *
+			 * @param int $id Rule ID.
+			 */
+			do_action( 'bogofy_rule_deleted', (int) $id );
+		}
 
 		return false !== $result;
 	}
@@ -318,6 +346,13 @@ class RuleRepository {
 
 		$this->flush_cache();
 
+		if ( $result ) {
+			foreach ( $ids as $id ) {
+				/** This action is documented in inc/Models/RuleRepository.php */
+				do_action( 'bogofy_rule_deleted', $id );
+			}
+		}
+
 		return $result;
 	}
 
@@ -399,6 +434,8 @@ class RuleRepository {
 	/**
 	 * Get active rules for cart processing.
 	 *
+	 * Rules that reached their total usage limit are left out.
+	 *
 	 * @return array Array of Rule objects.
 	 */
 	public function get_active_rules() {
@@ -420,6 +457,7 @@ class RuleRepository {
 				WHERE status = %s
 				AND (start_date IS NULL OR start_date <= %s)
 				AND (end_date IS NULL OR end_date >= %s)
+				AND (usage_limit IS NULL OR orders_count < usage_limit)
 				ORDER BY priority ASC",
 				Rule::STATUS_ACTIVE,
 				$now,

@@ -149,3 +149,17 @@ export const CalendarIcon = (p) => (
     <line x1="3" y1="10" x2="21" y2="10" />
   </Ic>
 );
+export const DownloadIcon = (p) => (
+  <Ic {...p}>
+    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+    <path d="M7 10l5 5 5-5" />
+    <path d="M12 15V3" />
+  </Ic>
+);
+export const UploadIcon = (p) => (
+  <Ic {...p}>
+    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+    <path d="M17 8l-5-5-5 5" />
+    <path d="M12 3v12" />
+  </Ic>
+);

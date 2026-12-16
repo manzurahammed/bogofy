@@ -6,6 +6,7 @@ import {
   WandIcon,
   SettingsIcon,
   HelpIcon,
+  EyeIcon,
   CalendarIcon,
 } from "../Icons";
 
@@ -71,6 +72,12 @@ function Sidebar() {
         Icon={WandIcon}
         active={isCreating}
         onClick={() => navigate("rules", "&action=create")}
+      />
+      <SbItem
+        label={__("Test a cart", "bogofy")}
+        Icon={EyeIcon}
+        active={currentTab === "cart-test"}
+        onClick={() => navigate("cart-test")}
       />
       <SbItem
         label={__("Calendar", "bogofy")}

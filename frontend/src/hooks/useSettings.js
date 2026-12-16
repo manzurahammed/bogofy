@@ -41,8 +41,23 @@ export function useStats() {
   });
 }
 
+/**
+ * Hook for the dashboard trend chart.
+ *
+ * @param {number} days - 7, 30 or 90.
+ * @returns {Object}
+ */
+export function useStatsTrends(days) {
+  return useQuery({
+    queryKey: ["stats", "trends", days],
+    queryFn: () => settingsApi.getStatsTrends(days),
+    placeholderData: (previous) => previous,
+  });
+}
+
 export default {
   useSettings,
   useUpdateSettings,
   useStats,
+  useStatsTrends,
 };
