@@ -10,6 +10,7 @@ namespace Bogofy\Frontend;
 use Bogofy\Admin\Settings;
 use Bogofy\Cart\CartHandler;
 use Bogofy\Cart\DiscountApplier;
+use Bogofy\Cart\RuleStack;
 use Bogofy\Cart\Contracts\EligibilityCheckerInterface;
 use Bogofy\Cart\Contracts\FreeItemManagerInterface;
 use Bogofy\Models\Rule;
@@ -19,8 +20,9 @@ use Bogofy\Models\RuleRepository;
  * Class CartNudges
  *
  * Tells shoppers how many more qualifying items unlock the next free or
- * discounted item. Messages are plain text: the classic cart escapes them on
- * output and the block cart receives them through the Store API.
+ * discounted item, or how much more to spend when a rule's minimum subtotal
+ * or item count is not met yet. Messages are plain text: the classic cart
+ * escapes them on output and the block cart receives them through the Store API.
  *
  * @since 2.2.0
  */
@@ -84,31 +86,57 @@ class CartNudges {
 			return array();
 		}
 
-		$rules = $this->repository->get_active_rules();
+		// The rules pricing puts in effect, in the order it applies them: a rule
+		// pricing vetoes, or an exclusive rule suppresses, must not be advertised.
+		$rules     = RuleStack::by_priority( $this->repository->get_active_rules() );
+		$stack     = ( new RuleStack( $this->eligibility_checker ) )->resolve( $cart, $rules );
+		$in_effect = array();
 
-		// Same order the pricing code uses, so overlap is judged the same way.
-		usort(
-			$rules,
-			static function ( $a, $b ) {
-				return (int) $a->priority <=> (int) $b->priority;
-			}
-		);
+		foreach ( $stack['in_effect'] as $entry ) {
+			$in_effect[ spl_object_id( $entry['rule'] ) ] = $entry['items'];
+		}
+
+		// An exclusive rule that grants something ends the stack; rules after it are suppressed.
+		$last       = end( $stack['in_effect'] );
+		$suppressor = $last && $last['rule']->exclusive && $this->eligibility_checker->calculate_free_quantity( $last['items'], $last['rule'] ) > 0
+			? $last['rule']
+			: null;
 
 		$messages = array();
 		$claimed  = array();
 
-		foreach ( $rules as $rule ) {
-			$eligible_items = $this->eligibility_checker->get_eligible_items( $cart, $rule );
+		$suppressed = false;
 
-			// A rule pricing vetoes must not be advertised. Documented in
-			// CartHandler::is_rule_eligible().
-			if ( ! apply_filters( 'bogofy_rule_is_eligible', ! empty( $eligible_items ), $rule, $cart ) ) {
-				continue;
+		foreach ( $rules as $rule ) {
+			if ( $suppressed ) {
+				break;
+			}
+
+			$suppressed     = $rule === $suppressor;
+			$below_minimums = false;
+
+			if ( isset( $in_effect[ spl_object_id( $rule ) ] ) ) {
+				$eligible_items = $in_effect[ spl_object_id( $rule ) ];
+			} else {
+				// Not in effect: vetoed, or below the rule's minimums. Only the
+				// latter is worth a nudge, with the items it targets and
+				// what the cart is still missing.
+				if ( $this->eligibility_checker->meets_cart_minimums( $cart, $rule ) ) {
+					continue;
+				}
+
+				$below_minimums = true;
+				$eligible_items = $this->eligibility_checker->get_qualifying_items( $cart, $rule );
+
+				// Documented in CartHandler::is_rule_eligible().
+				if ( ! apply_filters( 'bogofy_rule_is_eligible', ! empty( $eligible_items ), $rule, $cart ) ) {
+					continue;
+				}
 			}
 
 			// A discounted line goes to the highest-priority rule only, so a lower
 			// rule sharing any of its lines would never deliver what it advertises.
-			if ( Rule::TYPE_BUY_X_GET_X_DISCOUNTED === $rule->rule_type && ! empty( $eligible_items ) ) {
+			if ( $rule->discounts_in_place() && ! empty( $eligible_items ) ) {
 				$keys = array_keys( $eligible_items );
 
 				if ( array_intersect( $keys, $claimed ) ) {
@@ -118,11 +146,13 @@ class CartNudges {
 				$claimed = array_merge( $claimed, $keys );
 			}
 
-			$unlock   = $this->eligibility_checker->get_next_unlock( $eligible_items, $rule );
+			$unlock   = $below_minimums
+				? $this->eligibility_checker->get_minimum_unlock( $cart, $eligible_items, $rule )
+				: $this->eligibility_checker->get_next_unlock( $eligible_items, $rule );
 			$free_qty = $unlock ? $this->deliverable_reward( $cart, $rule, $eligible_items, $unlock ) : 0;
 
 			if ( $free_qty > 0 ) {
-				$messages[] = $this->format_message( $rule, $unlock['remaining'], $free_qty );
+				$messages[] = $this->format_message( $rule, $unlock['remaining'], $free_qty, $unlock['spend'] ?? 0.0 );
 			}
 		}
 
@@ -132,14 +162,17 @@ class CartNudges {
 	/**
 	 * How many of the next set's reward units the store could actually grant.
 	 *
+	 * Below a rule's minimums the "next set" is the whole reward the cart would
+	 * earn, since the rule grants nothing yet.
+	 *
 	 * Mirrors the gift code, so a nudge never promises more than the cart will
 	 * receive. The shopper is assumed to add more of the cheapest qualifying
 	 * product, and those paid units are reserved from any stock they share
 	 * with the reward. Gift rules use the gift sync would pick: the current
 	 * gift first, then the rule's other gifts in order, skipping excluded ones.
 	 * Buy X Get X splits its reward across the bought products exactly as
-	 * DiscountApplier does. Discounted rules reward the bought items themselves
-	 * and need no extra stock.
+	 * DiscountApplier does. Discounted and mix & match rules reward the bought
+	 * items themselves and need no extra stock.
 	 *
 	 * @param \WC_Cart $cart           Cart object.
 	 * @param Rule     $rule           Rule object.
@@ -151,7 +184,7 @@ class CartNudges {
 	private function deliverable_reward( $cart, Rule $rule, $eligible_items, $unlock ) {
 		$free_qty = (int) $unlock['free_qty'];
 
-		if ( Rule::TYPE_BUY_X_GET_X_DISCOUNTED === $rule->rule_type ) {
+		if ( $rule->discounts_in_place() ) {
 			return $free_qty;
 		}
 
@@ -364,32 +397,89 @@ class CartNudges {
 	 * Fill the nudge template for a rule.
 	 *
 	 * Uses the merchant's custom text when set, otherwise a translatable default.
+	 * A nudge with an amount to spend always uses the default, since the custom
+	 * text has no placeholder for the amount.
 	 *
-	 * @param Rule $rule      Rule object.
-	 * @param int  $remaining Qualifying items still needed.
-	 * @param int  $free_qty  Items the next set unlocks.
+	 * @param Rule  $rule      Rule object.
+	 * @param int   $remaining Qualifying items still needed.
+	 * @param int   $free_qty  Items the next set unlocks.
+	 * @param float $spend     Amount still to spend after those items, for a rule's minimum subtotal.
 	 *
 	 * @return string
 	 */
-	private function format_message( Rule $rule, $remaining, $free_qty ) {
-		$template = (string) Settings::get( 'cart_nudge_text' );
+	private function format_message( Rule $rule, $remaining, $free_qty, $spend = 0.0 ) {
+		$kind     = $this->discount_kind( $rule );
+		$template = $spend > 0 ? $this->spend_template( $kind, $remaining ) : (string) Settings::get( 'cart_nudge_text' );
 
 		if ( '' === $template ) {
-			$is_discount = Rule::TYPE_BUY_X_GET_X_DISCOUNTED === $rule->rule_type || Rule::DISCOUNT_FREE !== $rule->discount_type;
-
-			$template = $is_discount
+			if ( 'fixed' === $kind ) {
+				/* translators: {remaining}: items still needed, {free_qty}: discounted items unlocked, {discount}: amount off each, with currency. Keep the placeholders as-is. */
+				$template = _n( 'Add {remaining} more item to get {free_qty} at {discount} off!', 'Add {remaining} more items to get {free_qty} at {discount} off!', $remaining, 'bogofy' );
+			} elseif ( 'percent' === $kind ) {
 				/* translators: {remaining}: items still needed, {free_qty}: discounted items unlocked, {discount}: discount percentage. Keep the placeholders as-is. */
-				? _n( 'Add {remaining} more item to get {free_qty} at {discount}% off!', 'Add {remaining} more items to get {free_qty} at {discount}% off!', $remaining, 'bogofy' )
+				$template = _n( 'Add {remaining} more item to get {free_qty} at {discount}% off!', 'Add {remaining} more items to get {free_qty} at {discount}% off!', $remaining, 'bogofy' );
+			} else {
 				/* translators: {remaining}: items still needed, {free_qty}: free items unlocked. Keep the placeholders as-is. */
-				: _n( 'Add {remaining} more item to get {free_qty} free!', 'Add {remaining} more items to get {free_qty} free!', $remaining, 'bogofy' );
+				$template = _n( 'Add {remaining} more item to get {free_qty} free!', 'Add {remaining} more items to get {free_qty} free!', $remaining, 'bogofy' );
+			}
 		}
 
 		$replacements = array(
 			'{remaining}' => (int) $remaining,
 			'{free_qty}'  => (int) $free_qty,
-			'{discount}'  => (float) $rule->discount_value,
+			'{discount}'  => Price::discount_value( $rule ),
+			'{amount}'    => $spend > 0 ? Price::plain( $spend ) : '',
 		);
 
 		return str_replace( array_keys( $replacements ), array_values( $replacements ), $template );
+	}
+
+	/**
+	 * What a rule's reward is: free items, a percentage off, or a fixed amount off.
+	 *
+	 * @param Rule $rule Rule object.
+	 *
+	 * @return string "free", "percent" or "fixed".
+	 */
+	private function discount_kind( Rule $rule ) {
+		if ( Rule::DISCOUNT_FIXED === $rule->discount_type ) {
+			return 'fixed';
+		}
+
+		return Rule::TYPE_BUY_X_GET_X_DISCOUNTED === $rule->rule_type || Rule::DISCOUNT_FREE !== $rule->discount_type ? 'percent' : 'free';
+	}
+
+	/**
+	 * Default message for a rule that still needs spend.
+	 *
+	 * @param string $kind      "free", "percent" or "fixed".
+	 * @param int    $remaining Items still needed before the spend counts.
+	 *
+	 * @return string
+	 */
+	private function spend_template( $kind, $remaining ) {
+		if ( $remaining < 1 ) {
+			if ( 'fixed' === $kind ) {
+				/* translators: {amount}: amount still to spend, {free_qty}: discounted items unlocked, {discount}: amount off each, with currency. Keep the placeholders as-is. */
+				return __( 'Spend {amount} more to get {free_qty} at {discount} off!', 'bogofy' );
+			}
+
+			return 'percent' === $kind
+				/* translators: {amount}: amount still to spend, {free_qty}: discounted items unlocked, {discount}: discount percentage. Keep the placeholders as-is. */
+				? __( 'Spend {amount} more to get {free_qty} at {discount}% off!', 'bogofy' )
+				/* translators: {amount}: amount still to spend, {free_qty}: free items unlocked. Keep the placeholders as-is. */
+				: __( 'Spend {amount} more to get {free_qty} free!', 'bogofy' );
+		}
+
+		if ( 'fixed' === $kind ) {
+			/* translators: {remaining}: items still needed, {amount}: amount still to spend after them, {free_qty}: discounted items unlocked, {discount}: amount off each, with currency. Keep the placeholders as-is. */
+			return _n( 'Add {remaining} more item, then spend {amount} more, to get {free_qty} at {discount} off!', 'Add {remaining} more items, then spend {amount} more, to get {free_qty} at {discount} off!', $remaining, 'bogofy' );
+		}
+
+		return 'percent' === $kind
+			/* translators: {remaining}: items still needed, {amount}: amount still to spend after them, {free_qty}: discounted items unlocked, {discount}: discount percentage. Keep the placeholders as-is. */
+			? _n( 'Add {remaining} more item, then spend {amount} more, to get {free_qty} at {discount}% off!', 'Add {remaining} more items, then spend {amount} more, to get {free_qty} at {discount}% off!', $remaining, 'bogofy' )
+			/* translators: {remaining}: items still needed, {amount}: amount still to spend after them, {free_qty}: free items unlocked. Keep the placeholders as-is. */
+			: _n( 'Add {remaining} more item, then spend {amount} more, to get {free_qty} free!', 'Add {remaining} more items, then spend {amount} more, to get {free_qty} free!', $remaining, 'bogofy' );
 	}
 }

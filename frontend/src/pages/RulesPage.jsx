@@ -1,4 +1,4 @@
-import React, { useCallback } from "react";
+import React, { useCallback, useState } from "react";
 import { __, sprintf } from "@wordpress/i18n";
 import { PageLoader } from "../components/Shared/Loader";
 import { ConfirmModal } from "../components/Shared/Modal";
@@ -7,6 +7,7 @@ import RuleRow from "../components/Rules/RulesList/RuleRow";
 import RulesToolbar from "../components/Rules/RulesList/RulesToolbar";
 import RulesEmptyState from "../components/Rules/RulesList/RulesEmptyState";
 import RulesPagination from "../components/Rules/RulesList/RulesPagination";
+import RuleTransferActions from "../components/Rules/RulesList/RuleTransferActions";
 import { useRulesManager } from "../components/Rules/RulesList/useRulesManager";
 import { PlusIcon } from "../components/Icons";
 import { goToAdmin } from "../utils/navigation";
@@ -34,6 +35,15 @@ function RulesPage() {
     closeDelete,
   } = useRulesManager();
 
+  const [selectedIds, setSelectedIds] = useState([]);
+
+  const toggleSelected = useCallback((id) => {
+    setSelectedIds((ids) =>
+      ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id],
+    );
+  }, []);
+  const clearSelected = useCallback(() => setSelectedIds([]), []);
+
   const handleEdit = useCallback(
     (id) => goToAdmin(`tab=rules&action=edit&rule_id=${id}`),
     [],
@@ -44,12 +54,18 @@ function RulesPage() {
   );
 
   const actions = (
-    <button
-      className="bogo-button bogo-button--primary bogo-button--sm"
-      onClick={handleCreate}
-    >
-      <PlusIcon size={14} /> {__("New rule", "bogofy")}
-    </button>
+    <>
+      <RuleTransferActions
+        selectedIds={selectedIds}
+        onImported={clearSelected}
+      />
+      <button
+        className="bogo-button bogo-button--primary bogo-button--sm"
+        onClick={handleCreate}
+      >
+        <PlusIcon size={14} /> {__("New rule", "bogofy")}
+      </button>
+    </>
   );
 
   if (isLoading)
@@ -110,6 +126,8 @@ function RulesPage() {
               onDuplicate={duplicate}
               onDelete={openDelete}
               onToggle={toggleStatus}
+              selected={selectedIds.includes(rule.id)}
+              onSelect={toggleSelected}
             />
           ))
         ) : (
