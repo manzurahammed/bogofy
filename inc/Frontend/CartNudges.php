@@ -386,70 +386,78 @@ class CartNudges {
 	 * @return string
 	 */
 	private function format_message( Rule $rule, $remaining, $free_qty, $spend = 0.0 ) {
-		$is_discount = Rule::TYPE_BUY_X_GET_X_DISCOUNTED === $rule->rule_type || Rule::DISCOUNT_FREE !== $rule->discount_type;
-		$template    = $spend > 0 ? $this->spend_template( $is_discount, $remaining ) : (string) Settings::get( 'cart_nudge_text' );
+		$kind     = $this->discount_kind( $rule );
+		$template = $spend > 0 ? $this->spend_template( $kind, $remaining ) : (string) Settings::get( 'cart_nudge_text' );
 
 		if ( '' === $template ) {
-			$template = $is_discount
+			if ( 'fixed' === $kind ) {
+				/* translators: {remaining}: items still needed, {free_qty}: discounted items unlocked, {discount}: amount off each, with currency. Keep the placeholders as-is. */
+				$template = _n( 'Add {remaining} more item to get {free_qty} at {discount} off!', 'Add {remaining} more items to get {free_qty} at {discount} off!', $remaining, 'bogofy' );
+			} elseif ( 'percent' === $kind ) {
 				/* translators: {remaining}: items still needed, {free_qty}: discounted items unlocked, {discount}: discount percentage. Keep the placeholders as-is. */
-				? _n( 'Add {remaining} more item to get {free_qty} at {discount}% off!', 'Add {remaining} more items to get {free_qty} at {discount}% off!', $remaining, 'bogofy' )
+				$template = _n( 'Add {remaining} more item to get {free_qty} at {discount}% off!', 'Add {remaining} more items to get {free_qty} at {discount}% off!', $remaining, 'bogofy' );
+			} else {
 				/* translators: {remaining}: items still needed, {free_qty}: free items unlocked. Keep the placeholders as-is. */
-				: _n( 'Add {remaining} more item to get {free_qty} free!', 'Add {remaining} more items to get {free_qty} free!', $remaining, 'bogofy' );
+				$template = _n( 'Add {remaining} more item to get {free_qty} free!', 'Add {remaining} more items to get {free_qty} free!', $remaining, 'bogofy' );
+			}
 		}
 
 		$replacements = array(
 			'{remaining}' => (int) $remaining,
 			'{free_qty}'  => (int) $free_qty,
-			'{discount}'  => (float) $rule->discount_value,
-			'{amount}'    => $this->format_amount( $spend ),
+			'{discount}'  => Price::discount_value( $rule ),
+			'{amount}'    => $spend > 0 ? Price::plain( $spend ) : '',
 		);
 
 		return str_replace( array_keys( $replacements ), array_values( $replacements ), $template );
 	}
 
 	/**
-	 * The default template for a nudge with an amount left to spend.
+	 * What a rule's reward is: free items, a percentage off, or a fixed amount off.
 	 *
-	 * @param bool $is_discount Whether the rule discounts rather than gives free items.
-	 * @param int  $remaining   Qualifying items still needed first; 0 for none.
+	 * @param Rule $rule Rule object.
+	 *
+	 * @return string "free", "percent" or "fixed".
+	 */
+	private function discount_kind( Rule $rule ) {
+		if ( Rule::DISCOUNT_FIXED === $rule->discount_type ) {
+			return 'fixed';
+		}
+
+		return Rule::TYPE_BUY_X_GET_X_DISCOUNTED === $rule->rule_type || Rule::DISCOUNT_FREE !== $rule->discount_type ? 'percent' : 'free';
+	}
+
+	/**
+	 * Default message for a rule that still needs spend.
+	 *
+	 * @param string $kind      "free", "percent" or "fixed".
+	 * @param int    $remaining Items still needed before the spend counts.
 	 *
 	 * @return string
 	 */
-	private function spend_template( $is_discount, $remaining ) {
+	private function spend_template( $kind, $remaining ) {
 		if ( $remaining < 1 ) {
-			return $is_discount
+			if ( 'fixed' === $kind ) {
+				/* translators: {amount}: amount still to spend, {free_qty}: discounted items unlocked, {discount}: amount off each, with currency. Keep the placeholders as-is. */
+				return __( 'Spend {amount} more to get {free_qty} at {discount} off!', 'bogofy' );
+			}
+
+			return 'percent' === $kind
 				/* translators: {amount}: amount still to spend, {free_qty}: discounted items unlocked, {discount}: discount percentage. Keep the placeholders as-is. */
 				? __( 'Spend {amount} more to get {free_qty} at {discount}% off!', 'bogofy' )
 				/* translators: {amount}: amount still to spend, {free_qty}: free items unlocked. Keep the placeholders as-is. */
 				: __( 'Spend {amount} more to get {free_qty} free!', 'bogofy' );
 		}
 
-		return $is_discount
+		if ( 'fixed' === $kind ) {
+			/* translators: {remaining}: items still needed, {amount}: amount still to spend after them, {free_qty}: discounted items unlocked, {discount}: amount off each, with currency. Keep the placeholders as-is. */
+			return _n( 'Add {remaining} more item, then spend {amount} more, to get {free_qty} at {discount} off!', 'Add {remaining} more items, then spend {amount} more, to get {free_qty} at {discount} off!', $remaining, 'bogofy' );
+		}
+
+		return 'percent' === $kind
 			/* translators: {remaining}: items still needed, {amount}: amount still to spend after them, {free_qty}: discounted items unlocked, {discount}: discount percentage. Keep the placeholders as-is. */
 			? _n( 'Add {remaining} more item, then spend {amount} more, to get {free_qty} at {discount}% off!', 'Add {remaining} more items, then spend {amount} more, to get {free_qty} at {discount}% off!', $remaining, 'bogofy' )
 			/* translators: {remaining}: items still needed, {amount}: amount still to spend after them, {free_qty}: free items unlocked. Keep the placeholders as-is. */
 			: _n( 'Add {remaining} more item, then spend {amount} more, to get {free_qty} free!', 'Add {remaining} more items, then spend {amount} more, to get {free_qty} free!', $remaining, 'bogofy' );
-	}
-
-	/**
-	 * An amount as plain text in the store's currency format.
-	 *
-	 * Messages are plain text for both carts, so wc_price()'s markup and
-	 * entities are reduced to the characters they show. Some symbols carry
-	 * their own space (WooCommerce's taka is "&#2547;&nbsp;"), which is trimmed
-	 * so the message's own spacing applies.
-	 *
-	 * @param float $amount Amount.
-	 *
-	 * @return string
-	 */
-	private function format_amount( $amount ) {
-		if ( $amount <= 0 ) {
-			return '';
-		}
-
-		$text = html_entity_decode( wp_strip_all_tags( wc_price( $amount ) ), ENT_QUOTES, 'UTF-8' );
-
-		return (string) preg_replace( '/(?:^[\s\x{00A0}]+)|(?:[\s\x{00A0}]+$)/u', '', $text );
 	}
 }

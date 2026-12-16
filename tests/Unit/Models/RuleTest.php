@@ -450,4 +450,74 @@ class RuleTest extends TestCase {
 		$rule->conditions['exclude_sale_items'] = true;
 		$this->assertTrue( $rule->excludes_product( array( 6 ), array( 9 ), true ) );
 	}
+
+	/**
+	 * A discounted rule with the given discount.
+	 *
+	 * @param string $type  Discount type.
+	 * @param float  $value Discount value.
+	 *
+	 * @return Rule
+	 */
+	private function discounted_rule( $type, $value ) {
+		$rule                 = new Rule();
+		$rule->title          = 'Rule';
+		$rule->rule_type      = Rule::TYPE_BUY_X_GET_X_DISCOUNTED;
+		$rule->discount_type  = $type;
+		$rule->discount_value = $value;
+
+		return $rule;
+	}
+
+	/**
+	 * A fixed amount is valid on discounted rules, and isn't capped at 100.
+	 */
+	public function test_validate_accepts_fixed_discount() {
+		$this->assertTrue( $this->discounted_rule( Rule::DISCOUNT_FIXED, 5 )->validate() );
+		$this->assertTrue( $this->discounted_rule( Rule::DISCOUNT_FIXED, 150 )->validate() );
+	}
+
+	/**
+	 * A fixed amount must be positive.
+	 */
+	public function test_validate_rejects_non_positive_fixed_discount() {
+		$this->assertInstanceOf( \WP_Error::class, $this->discounted_rule( Rule::DISCOUNT_FIXED, 0 )->validate() );
+		$this->assertInstanceOf( \WP_Error::class, $this->discounted_rule( Rule::DISCOUNT_FIXED, -5 )->validate() );
+	}
+
+	/**
+	 * Only Buy X Get X Discounted takes a fixed amount.
+	 */
+	public function test_validate_rejects_fixed_discount_on_gift_rules() {
+		$rule            = $this->discounted_rule( Rule::DISCOUNT_FIXED, 5 );
+		$rule->rule_type = Rule::TYPE_BUY_X_GET_Y;
+
+		$this->assertInstanceOf( \WP_Error::class, $rule->validate() );
+	}
+
+	/**
+	 * The per-unit discount for each discount type.
+	 */
+	public function test_discount_amount_per_type() {
+		$gift            = $this->discounted_rule( Rule::DISCOUNT_FREE, 100 );
+		$gift->rule_type = Rule::TYPE_BUY_X_GET_Y;
+
+		$this->assertSame( 20.0, $gift->discount_amount( 20 ) );
+		$this->assertSame( 5.0, $this->discounted_rule( Rule::DISCOUNT_PERCENTAGE, 25 )->discount_amount( 20 ) );
+		$this->assertSame( 5.0, $this->discounted_rule( Rule::DISCOUNT_FIXED, 5 )->discount_amount( 20 ) );
+	}
+
+	/**
+	 * A fixed amount never takes a price below zero.
+	 */
+	public function test_fixed_discount_amount_is_capped_at_the_price() {
+		$this->assertSame( 8.0, $this->discounted_rule( Rule::DISCOUNT_FIXED, 30 )->discount_amount( 8 ) );
+	}
+
+	/**
+	 * A discounted rule stored as "free" keeps pricing from its value, as before.
+	 */
+	public function test_discounted_rule_stored_as_free_uses_its_percentage() {
+		$this->assertSame( 4.0, $this->discounted_rule( Rule::DISCOUNT_FREE, 20 )->discount_amount( 20 ) );
+	}
 }

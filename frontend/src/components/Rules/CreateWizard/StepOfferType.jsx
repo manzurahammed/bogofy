@@ -9,9 +9,18 @@ function StepOfferType({ formData, setFormData }) {
     setFormData((p) => ({
       ...p,
       rule_type: ruleType,
-      // Discounted offers use a percentage; the rest give a free item.
+      // Discounted offers start as a percentage (kept if the type is unchanged);
+      // the rest give a free item.
       discount_type:
-        ruleType === "buy_x_get_x_discounted" ? "percentage" : "free",
+        ruleType !== "buy_x_get_x_discounted"
+          ? "free"
+          : p.rule_type === ruleType
+            ? p.discount_type
+            : "percentage",
+      discount_value:
+        p.discount_value === "" || p.discount_value === undefined
+          ? 100
+          : p.discount_value,
     }));
 
   return (
