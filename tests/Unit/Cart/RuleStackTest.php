@@ -29,6 +29,7 @@ namespace {
 
 namespace Bogofy\Tests\Unit\Cart {
 
+	use Bogofy\Cart\Contracts\FreeItemManagerInterface;
 	use Bogofy\Cart\EligibilityChecker;
 	use Bogofy\Cart\RuleStack;
 	use Bogofy\Models\Rule;
@@ -151,6 +152,50 @@ namespace Bogofy\Tests\Unit\Cart {
 				array( 2, 3 ),
 				$this->in_effect( array( $this->rule( 2, 10, true ), $this->rule( 3, 20 ) ), $this->cart( 1 ) )
 			);
+		}
+
+		/**
+		 * A stock check that answers the same for every product.
+		 *
+		 * @param bool $in_stock Whether gifts can be supplied.
+		 *
+		 * @return FreeItemManagerInterface
+		 */
+		private function stock( $in_stock ) {
+			$manager = \Mockery::mock( FreeItemManagerInterface::class );
+			$manager->shouldReceive( 'can_supply' )->andReturn( $in_stock );
+			$manager->shouldReceive( 'supplyable' )->andReturn( $in_stock ? 1 : 0 );
+
+			return $manager;
+		}
+
+		/**
+		 * An exclusive gift rule whose gifts are all out of stock grants nothing,
+		 * so lower-priority rules still apply.
+		 */
+		public function test_exclusive_rule_with_no_gift_stock_does_not_suppress() {
+			$gift                   = $this->rule( 2, 10, true );
+			$gift->rule_type        = Rule::TYPE_BUY_X_GET_Y;
+			$gift->free_product_ids = array( 50, 60 );
+			$rules                  = array( $gift, $this->rule( 3, 20 ) );
+
+			$out = ( new RuleStack( new EligibilityChecker(), $this->stock( false ) ) )->resolve( $this->cart( 2 ), $rules );
+			$this->assertCount( 2, $out['in_effect'] );
+			$this->assertNull( $out['suppressor'] );
+
+			$in = ( new RuleStack( new EligibilityChecker(), $this->stock( true ) ) )->resolve( $this->cart( 2 ), $rules );
+			$this->assertCount( 1, $in['in_effect'] );
+			$this->assertSame( $gift, $in['suppressor'] );
+		}
+
+		/**
+		 * The same holds for the free copy of a Buy X Get X rule.
+		 */
+		public function test_exclusive_free_copy_out_of_stock_does_not_suppress() {
+			$rules = array( $this->rule( 2, 10, true ), $this->rule( 3, 20 ) );
+
+			$out = ( new RuleStack( new EligibilityChecker(), $this->stock( false ) ) )->resolve( $this->cart( 2 ), $rules );
+			$this->assertCount( 2, $out['in_effect'] );
 		}
 
 		/**

@@ -239,6 +239,28 @@ class RuleTest extends TestCase {
 	}
 
 	/**
+	 * A rule is live when active, within its dates on the store clock and under its limit.
+	 */
+	public function test_is_live_checks_dates_and_usage_limit() {
+		\Brain\Monkey\Functions\when( 'current_time' )->justReturn( '2026-12-16 10:00:00' );
+
+		$rule         = new Rule();
+		$rule->status = 'active';
+		$this->assertTrue( $rule->is_live() );
+
+		$rule->end_date = '2026-12-16 09:59:59';
+		$this->assertFalse( $rule->is_live() );
+
+		$rule->end_date     = null;
+		$rule->usage_limit  = 2;
+		$rule->orders_count = 2;
+		$this->assertFalse( $rule->is_live() );
+
+		$rule->orders_count = 1;
+		$this->assertTrue( $rule->is_live() );
+	}
+
+	/**
 	 * Test get_type_label returns human readable label.
 	 */
 	public function test_get_type_label_returns_readable_label() {

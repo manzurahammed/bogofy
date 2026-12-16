@@ -86,7 +86,8 @@ export function useCreateRuleWizard() {
         (formData.rule_type === "buy_mix_match" &&
           formData.discount_type === "percentage")) &&
       discountError(formData.discount_type, formData.discount_value);
-    if (step >= 2 && discountProblem) {
+    // The discount is entered in Options (step 3), so check it from there.
+    if (step >= 3 && discountProblem) {
       errs.discount_value = discountProblem;
     }
     if (step >= 3) {

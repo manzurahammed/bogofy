@@ -40,6 +40,13 @@ class RecordingWpdb {
 	public $queries = array();
 
 	/**
+	 * Rows get_results() returns.
+	 *
+	 * @var array
+	 */
+	public $rows = array();
+
+	/**
 	 * Fill %s, %d and %f placeholders.
 	 *
 	 * @param string $query Query.
@@ -86,7 +93,7 @@ class RecordingWpdb {
 	public function get_results( $query ) {
 		$this->queries[] = $query;
 
-		return array();
+		return $this->rows;
 	}
 }
 
@@ -151,13 +158,33 @@ class StatsQueriesTest extends TestCase {
 	}
 
 	/**
-	 * The cart's active rules use the same live condition.
+	 * Active rules are filtered by dates in SQL; the usage limit is applied after,
+	 * so the cart engine can still see a used-up rule and withdraw it.
 	 */
-	public function test_active_rules_use_the_live_condition() {
-		( new RuleRepository() )->get_active_rules();
+	public function test_active_rules_leave_used_up_rules_to_the_caller() {
+		$rows = array(
+			(object) array( 'id' => 1, 'title' => 'Open', 'usage_limit' => null, 'orders_count' => 9 ),
+			(object) array( 'id' => 2, 'title' => 'Used up', 'usage_limit' => 3, 'orders_count' => 3 ),
+			(object) array( 'id' => 3, 'title' => 'Room left', 'usage_limit' => 3, 'orders_count' => 2 ),
+		);
+		$GLOBALS['wpdb']->rows = $rows;
+		$repo = new RuleRepository();
 
-		$this->assertStringContainsString( 'orders_count < usage_limit', $this->last_query() );
-		$this->assertStringContainsString( "end_date >= '2026-12-16 10:00:00'", $this->last_query() );
+		$titles = static function ( $rules ) {
+			return array_map(
+				static function ( $rule ) {
+					return $rule->title;
+				},
+				$rules
+			);
+		};
+
+		$this->assertSame( array( 'Open', 'Room left' ), $titles( $repo->get_active_rules() ) );
+		$this->assertSame( array( 'Open', 'Used up', 'Room left' ), $titles( $repo->get_active_rules( true ) ) );
+
+		$sql = (string) $GLOBALS['wpdb']->queries[0];
+		$this->assertStringContainsString( "end_date >= '2026-12-16 10:00:00'", $sql );
+		$this->assertStringNotContainsString( 'usage_limit', $sql );
 	}
 
 	/**

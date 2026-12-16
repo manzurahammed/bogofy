@@ -276,28 +276,16 @@ class OrderTracker {
 	/**
 	 * The store-local day an order's stats were added to.
 	 *
-	 * Orders recorded before daily stats stored `1` in the guard meta; for those
-	 * the day is read from the order's completion, payment or creation date.
+	 * Orders recorded before daily stats stored `1` in the guard meta. They were
+	 * never added to a day, so they have none and roll back only their totals.
 	 *
 	 * @param \WC_Order $order Order object.
 	 *
-	 * @return string|null Y-m-d, or null when unknown.
+	 * @return string|null Y-m-d, or null when the order has no daily stats.
 	 */
 	private function recorded_day( $order ) {
 		$recorded = (string) $order->get_meta( self::RECORDED_META );
 
-		if ( preg_match( '/^\d{4}-\d{2}-\d{2}$/', $recorded ) ) {
-			return $recorded;
-		}
-
-		foreach ( array( 'get_date_completed', 'get_date_paid', 'get_date_created' ) as $getter ) {
-			$date = method_exists( $order, $getter ) ? $order->$getter() : null;
-
-			if ( $date instanceof \WC_DateTime ) {
-				return $date->date( 'Y-m-d' );
-			}
-		}
-
-		return null;
+		return preg_match( '/^\d{4}-\d{2}-\d{2}$/', $recorded ) ? $recorded : null;
 	}
 }

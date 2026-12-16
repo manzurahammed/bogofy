@@ -391,7 +391,8 @@ class RestApi {
 		// orders_count / revenue are read straight off each rule row.
 		$data = array();
 		foreach ( $rules as $rule ) {
-			$data[] = $rule->to_array();
+			// Live on the store's clock, so the admin doesn't judge dates in the browser's timezone.
+			$data[] = $rule->to_array() + array( 'is_live' => $rule->is_live() );
 		}
 
 		$response = new WP_REST_Response( $data, 200 );
