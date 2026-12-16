@@ -19,6 +19,7 @@ use Bogofy\Frontend\CartDisplay;
 use Bogofy\Frontend\CartNudges;
 use Bogofy\Frontend\OffersList;
 use Bogofy\Frontend\StoreApi;
+use Bogofy\Integrations\StringTranslation;
 use Bogofy\Models\RuleRepository;
 use Bogofy\Orders\OrderDisplay;
 use Bogofy\Orders\OrderTracker;
@@ -157,6 +158,13 @@ class Plugin {
 		);
 
 		$this->container->set(
+			StringTranslation::class,
+			function ( Container $c ) {
+				return new StringTranslation( $c->get( RuleRepository::class ) );
+			}
+		);
+
+		$this->container->set(
 			OffersList::class,
 			function ( Container $c ) {
 				return new OffersList( $c->get( RuleRepository::class ), $c->get( ProductPage::class ) );
@@ -210,6 +218,12 @@ class Plugin {
 		// REST API.
 		$rest_api = $this->container->get( RestApi::class );
 		$this->loader->register_action( 'rest_api_init', $rest_api, 'register_routes' );
+
+		// WPML / Polylang: keep rule message templates registered for translation.
+		$string_translation = $this->container->get( StringTranslation::class );
+		$this->loader->register_action( 'bogofy_rule_saved', $string_translation, 'on_rule_saved', 10, 2 );
+		$this->loader->register_action( 'bogofy_rule_deleted', $string_translation, 'on_rule_deleted' );
+		$this->loader->register_action( 'admin_init', $string_translation, 'sync_strings' );
 	}
 
 	/**

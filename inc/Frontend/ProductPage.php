@@ -8,6 +8,7 @@
 namespace Bogofy\Frontend;
 
 use Bogofy\Admin\Settings;
+use Bogofy\Integrations\StringTranslation;
 use Bogofy\Models\Rule;
 use Bogofy\Models\RuleRepository;
 
@@ -270,8 +271,11 @@ class ProductPage {
 	 */
 	public function get_formatted_message( Rule $rule ) {
 		// Use custom template if set.
-		if ( ! empty( $rule->message_template ) ) {
-			return $this->parse_message_template( $rule->message_template, $rule );
+		// The template in the shopper's language when WPML or Polylang translated it.
+		$template = StringTranslation::translate( $rule );
+
+		if ( '' !== $template ) {
+			return $this->parse_message_template( $template, $rule );
 		}
 
 		// Generate default message based on rule type.
@@ -300,7 +304,7 @@ class ProductPage {
 			'{free_qty}'     => $rule->free_quantity,
 			'{free_product}' => $free_product_name,
 			'{discount}'     => Price::discount_value( $rule ),
-			'{min_spend}'    => self::spend_amount( $rule ),
+			'{min_spend}'    => false !== strpos( $template, '{min_spend}' ) ? self::spend_amount( $rule ) : '',
 			'{start_date}'   => $rule->start_date ? date_i18n( get_option( 'date_format' ), strtotime( $rule->start_date ) ) : '',
 			'{end_date}'     => $rule->end_date ? date_i18n( get_option( 'date_format' ), strtotime( $rule->end_date ) ) : '',
 		);
