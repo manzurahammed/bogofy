@@ -7,6 +7,7 @@ import {
   SettingsIcon,
   HelpIcon,
   EyeIcon,
+  CalendarIcon,
 } from "../Icons";
 
 const logoUrl = `${window.bogoAdmin?.pluginUrl || ""}assets/images/bogo-logo.svg`;
@@ -77,6 +78,12 @@ function Sidebar() {
         Icon={EyeIcon}
         active={currentTab === "cart-test"}
         onClick={() => navigate("cart-test")}
+      />
+      <SbItem
+        label={__("Calendar", "bogofy")}
+        Icon={CalendarIcon}
+        active={currentTab === "calendar"}
+        onClick={() => navigate("calendar")}
       />
 
       <div className="bogo-sidebar__section">{__("System", "bogofy")}</div>

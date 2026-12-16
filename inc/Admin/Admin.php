@@ -84,6 +84,7 @@ class Admin {
 					? html_entity_decode( get_woocommerce_currency_symbol() )
 					: '$',
 				'currency'       => $this->currency_format(),
+				'startOfWeek'    => (int) get_option( 'start_of_week', 1 ),
 			)
 		);
 	}

@@ -98,6 +98,14 @@ class SettingsTest extends TestCase {
 	}
 
 	/**
+	 * Schedule emails are off by default and sanitized to a bool.
+	 */
+	public function test_schedule_email_setting() {
+		$this->assertFalse( Settings::get( 'notify_schedule_emails' ) );
+		$this->assertSame( array( 'notify_schedule_emails' => true ), Settings::sanitize( array( 'notify_schedule_emails' => '1' ) ) );
+	}
+
+	/**
 	 * The countdown is off by default with a seven-day window.
 	 */
 	public function test_countdown_defaults() {

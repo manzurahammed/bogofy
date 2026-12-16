@@ -9,6 +9,7 @@ namespace Bogofy\Core;
 
 use Bogofy\Admin\Admin;
 use Bogofy\Admin\RestApi;
+use Bogofy\Admin\ScheduleNotifier;
 use Bogofy\Cart\CartHandler;
 use Bogofy\Cart\DiscountApplier;
 use Bogofy\Cart\EligibilityChecker;
@@ -173,6 +174,13 @@ class Plugin {
 		);
 
 		$this->container->set(
+			ScheduleNotifier::class,
+			function ( Container $c ) {
+				return new ScheduleNotifier( $c->get( RuleRepository::class ) );
+			}
+		);
+
+		$this->container->set(
 			Assets::class,
 			function () {
 				return new Assets();
@@ -225,6 +233,11 @@ class Plugin {
 		$this->loader->register_action( 'bogofy_rule_saved', $string_translation, 'on_rule_saved', 10, 2 );
 		$this->loader->register_action( 'bogofy_rule_deleted', $string_translation, 'on_rule_deleted' );
 		$this->loader->register_action( 'admin_init', $string_translation, 'sync_strings' );
+
+		// Hourly check that emails the admin when scheduled rules start or end (setting, off by default).
+		$schedule_notifier = $this->container->get( ScheduleNotifier::class );
+		$this->loader->register_action( 'init', $schedule_notifier, 'schedule' );
+		$this->loader->register_action( ScheduleNotifier::CRON_HOOK, $schedule_notifier, 'check' );
 	}
 
 	/**
