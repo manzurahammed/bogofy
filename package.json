@@ -1,6 +1,6 @@
 {
   "name": "bogofy",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "description": "WooCommerce Buy One Get One (BOGO) discount plugin",
   "private": true,
   "scripts": {
