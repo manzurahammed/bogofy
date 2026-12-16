@@ -588,13 +588,14 @@ class DiscountApplierTest extends TestCase {
 				$id      = $variation_id ? $variation_id : $product_id;
 				$product = $this->products[ $id ];
 				$stock   = $product->get_max_purchase_quantity();
-				$in_cart = 0;
-
-				foreach ( $this->cart_contents as $line ) {
-					if ( $line['data']->get_stock_managed_by_id() === $product->get_stock_managed_by_id() ) {
-						$in_cart += $line['quantity'];
-					}
-				}
+				$in_cart = array_sum(
+					array_map(
+						static function ( $line ) use ( $product ) {
+							return $line['data']->get_stock_managed_by_id() === $product->get_stock_managed_by_id() ? $line['quantity'] : 0;
+						},
+						$this->cart_contents
+					)
+				);
 
 				if ( $stock >= 0 && $in_cart + $quantity > $stock ) {
 					return false;
