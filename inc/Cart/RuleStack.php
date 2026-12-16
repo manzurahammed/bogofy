@@ -91,7 +91,7 @@ class RuleStack {
 			// Only an exclusive rule that grants something takes over the cart;
 			// one still short of a set, or whose gifts are out of stock, leaves
 			// the other offers alone.
-			if ( $rule->exclusive && $this->grants_something( $cart, $rule, $items ) ) {
+			if ( $rule->exclusive && $this->grants_something( $cart, $rule, $items, $in_effect ) ) {
 				$suppressing = $rule;
 			}
 		}
@@ -107,16 +107,17 @@ class RuleStack {
 	 * Whether a rule would give the shopper anything now.
 	 *
 	 * A rule short of a set grants nothing. One that adds gift lines grants
-	 * nothing if none of its gifts can be supplied. Discounts on lines already
-	 * in the cart count once the set is reached.
+	 * nothing if none of its gifts can be supplied, or all are excluded.
+	 * Discounts on lines already in the cart count once the set is reached.
 	 *
-	 * @param \WC_Cart $cart  Cart object.
-	 * @param Rule     $rule  Rule object.
-	 * @param array    $items Eligible cart items.
+	 * @param \WC_Cart $cart      Cart object.
+	 * @param Rule     $rule      Rule object.
+	 * @param array    $items     Eligible cart items.
+	 * @param array    $in_effect Rules in effect so far (this one and those ranked above it).
 	 *
 	 * @return bool
 	 */
-	private function grants_something( $cart, Rule $rule, $items ) {
+	private function grants_something( $cart, Rule $rule, $items, array $in_effect ) {
 		$free_qty = $this->eligibility_checker->calculate_free_quantity( $items, $rule );
 
 		if ( $free_qty <= 0 ) {
@@ -127,16 +128,29 @@ class RuleStack {
 			return true;
 		}
 
-		// The rule's own gift lines may be replaced, so their stock counts.
+		// If this rule takes over, every gift line except those of the rules
+		// ranked above it goes: its own are replaced, lower-priority ones are
+		// removed. Their stock is free for its gifts.
+		$kept = array();
+		foreach ( $in_effect as $entry ) {
+			if ( $entry['rule'] !== $rule ) {
+				$kept[ (int) $entry['rule']->id ] = true;
+			}
+		}
+
 		$held = array();
 		foreach ( $cart->get_cart() as $key => $line ) {
-			if ( CartHandler::is_bogo_item( $line ) && (int) ( $line[ CartHandler::BOGO_RULE_KEY ] ?? 0 ) === (int) $rule->id ) {
+			if ( CartHandler::is_bogo_item( $line ) && ! isset( $kept[ (int) ( $line[ CartHandler::BOGO_RULE_KEY ] ?? 0 ) ] ) ) {
 				$held[] = $key;
 			}
 		}
 
 		if ( $rule->grants_gift_product() ) {
 			foreach ( $rule->free_product_ids as $product_id ) {
+				if ( DiscountApplier::gift_excluded( $this->eligibility_checker, (int) $product_id, $rule ) ) {
+					continue;
+				}
+
 				if ( $this->free_item_manager->can_supply( $cart, (int) $product_id, $held ) ) {
 					return true;
 				}

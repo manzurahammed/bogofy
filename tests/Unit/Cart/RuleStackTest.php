@@ -29,11 +29,13 @@ namespace {
 
 namespace Bogofy\Tests\Unit\Cart {
 
+	use Bogofy\Cart\CartHandler;
 	use Bogofy\Cart\Contracts\FreeItemManagerInterface;
 	use Bogofy\Cart\EligibilityChecker;
 	use Bogofy\Cart\RuleStack;
 	use Bogofy\Models\Rule;
 	use Brain\Monkey\Filters;
+	use Brain\Monkey\Functions;
 	use PHPUnit\Framework\TestCase;
 
 	/**
@@ -186,6 +188,60 @@ namespace Bogofy\Tests\Unit\Cart {
 			$in = ( new RuleStack( new EligibilityChecker(), $this->stock( true ) ) )->resolve( $this->cart( 2 ), $rules );
 			$this->assertCount( 1, $in['in_effect'] );
 			$this->assertSame( $gift, $in['suppressor'] );
+		}
+
+		/**
+		 * An exclusive rule whose only gift is excluded grants nothing, even in stock.
+		 */
+		public function test_exclusive_rule_with_only_excluded_gifts_does_not_suppress() {
+			Functions\when( 'wc_get_product' )->justReturn( null );
+
+			$gift                   = $this->rule( 2, 10, true );
+			$gift->rule_type        = Rule::TYPE_BUY_X_GET_Y;
+			$gift->free_product_ids = array( 50 );
+			$gift->conditions['excluded_product_ids'] = array( 50 );
+
+			$out = ( new RuleStack( new EligibilityChecker(), $this->stock( true ) ) )->resolve(
+				$this->cart( 2 ),
+				array( $gift, $this->rule( 3, 20 ) )
+			);
+
+			$this->assertCount( 2, $out['in_effect'] );
+			$this->assertNull( $out['suppressor'] );
+		}
+
+		/**
+		 * A lower-priority rule's gift line holding the last unit doesn't keep an
+		 * exclusive rule from taking over: that line goes when it does.
+		 */
+		public function test_lower_priority_gift_stock_counts_for_the_exclusive_rule() {
+			$gift                   = $this->rule( 2, 10, true );
+			$gift->rule_type        = Rule::TYPE_BUY_X_GET_Y;
+			$gift->free_product_ids = array( 50 );
+
+			$cart                      = $this->cart( 2 );
+			$cart->cart_contents['g3'] = array(
+				'product_id'               => 50,
+				'variation_id'             => 0,
+				'quantity'                 => 1,
+				'data'                     => new \Bogo_Fake_Priced_Product( 0 ),
+				CartHandler::BOGO_ITEM_KEY => true,
+				CartHandler::BOGO_RULE_KEY => 3,
+			);
+
+			$replacing = null;
+			$manager   = \Mockery::mock( FreeItemManagerInterface::class );
+			$manager->shouldReceive( 'can_supply' )->andReturnUsing(
+				static function ( $cart, $product_id, $keys ) use ( &$replacing ) {
+					$replacing = $keys;
+					return in_array( 'g3', $keys, true );
+				}
+			);
+
+			$out = ( new RuleStack( new EligibilityChecker(), $manager ) )->resolve( $cart, array( $gift, $this->rule( 3, 20 ) ) );
+
+			$this->assertSame( array( 'g3' ), $replacing );
+			$this->assertSame( $gift, $out['suppressor'] );
 		}
 
 		/**
