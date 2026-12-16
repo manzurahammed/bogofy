@@ -64,6 +64,7 @@ class DiscountApplier implements DiscountApplierInterface {
 
 			case Rule::TYPE_BUY_X_GET_Y:
 			case Rule::TYPE_BUY_CAT_GET_FREE:
+			case Rule::TYPE_SPEND_GET_GIFT:
 				$this->sync_free_product( $cart, $rule, $eligible_items );
 				break;
 
@@ -409,8 +410,6 @@ class DiscountApplier implements DiscountApplierInterface {
 
 		$remaining_discount = $discount_qty;
 
-		$discount_percent = $rule->in_place_discount_percent();
-
 		foreach ( $eligible_items as $cart_item_key => $cart_item ) {
 			if ( $remaining_discount <= 0 ) {
 				break;
@@ -423,7 +422,7 @@ class DiscountApplier implements DiscountApplierInterface {
 			$items_to_discount   = min( $item_quantity, $remaining_discount );
 			$remaining_discount -= $items_to_discount;
 
-			$discount_amount  = ( $baseline * $discount_percent ) / 100;
+			$discount_amount  = $rule->discount_amount( $baseline );
 			$discounted_price = $baseline - $discount_amount;
 
 			// If discounting partial quantity, split via a weighted average price.

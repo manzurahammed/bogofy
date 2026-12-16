@@ -133,6 +133,21 @@ class ProductPage {
 				);
 		}
 
+		if ( Rule::TYPE_SPEND_GET_GIFT === $rule->rule_type ) {
+			/* translators: %s: amount to spend */
+			return sprintf( __( 'Free gift over %s', 'bogofy' ), self::spend_amount( $rule ) );
+		}
+
+		if ( Rule::TYPE_BUY_X_GET_X_DISCOUNTED === $rule->rule_type && Rule::DISCOUNT_FIXED === $rule->discount_type ) {
+			return sprintf(
+				/* translators: 1: buy quantity, 2: discounted quantity, 3: amount off each, with currency */
+				__( 'Buy %1$d Get %2$d at %3$s off', 'bogofy' ),
+				$rule->buy_quantity,
+				$rule->free_quantity,
+				Price::plain( $rule->discount_value )
+			);
+		}
+
 		if ( Rule::TYPE_BUY_X_GET_X_DISCOUNTED === $rule->rule_type ) {
 			return sprintf(
 				/* translators: 1: buy quantity, 2: free quantity, 3: discount percentage */
@@ -149,6 +164,22 @@ class ProductPage {
 			$rule->buy_quantity,
 			$rule->free_quantity
 		);
+	}
+
+	/**
+	 * A rule's minimum subtotal as plain text in the store currency, e.g. "$75.00".
+	 *
+	 * The threshold of a "Spend X, get a gift" rule. Plain text, so callers can
+	 * escape it for HTML or use it in a translatable sentence.
+	 *
+	 * @since 2.3.0
+	 *
+	 * @param Rule $rule Rule object.
+	 *
+	 * @return string
+	 */
+	public static function spend_amount( Rule $rule ) {
+		return Price::plain( (float) $rule->conditions['min_subtotal'] );
 	}
 
 	/**
@@ -201,7 +232,8 @@ class ProductPage {
 			'{buy_qty}'      => $rule->buy_quantity,
 			'{free_qty}'     => $rule->free_quantity,
 			'{free_product}' => $free_product_name,
-			'{discount}'     => $rule->discount_value,
+			'{discount}'     => Price::discount_value( $rule ),
+			'{min_spend}'    => self::spend_amount( $rule ),
 			'{start_date}'   => $rule->start_date ? date_i18n( get_option( 'date_format' ), strtotime( $rule->start_date ) ) : '',
 			'{end_date}'     => $rule->end_date ? date_i18n( get_option( 'date_format' ), strtotime( $rule->end_date ) ) : '',
 		);
@@ -265,7 +297,33 @@ class ProductPage {
 						$rule->discount_value
 					);
 
+			case Rule::TYPE_SPEND_GET_GIFT:
+				$gift = ! empty( $rule->free_product_ids ) ? wc_get_product( $rule->free_product_ids[0] ) : false;
+
+				return $gift
+					? sprintf(
+						/* translators: 1: amount to spend, 2: gift product name */
+						__( 'Spend %1$s, get %2$s FREE!', 'bogofy' ),
+						self::spend_amount( $rule ),
+						$gift->get_name()
+					)
+					: sprintf(
+						/* translators: %s: amount to spend */
+						__( 'Spend %s, get a free gift!', 'bogofy' ),
+						self::spend_amount( $rule )
+					);
+
 			case Rule::TYPE_BUY_X_GET_X_DISCOUNTED:
+				if ( Rule::DISCOUNT_FIXED === $rule->discount_type ) {
+					return sprintf(
+						/* translators: 1: buy quantity, 2: discounted quantity, 3: amount off each, with currency */
+						__( 'Buy %1$d, Get %2$d at %3$s OFF!', 'bogofy' ),
+						$rule->buy_quantity,
+						$rule->free_quantity,
+						Price::plain( $rule->discount_value )
+					);
+				}
+
 				return sprintf(
 					/* translators: 1: buy quantity, 2: free quantity, 3: discount percentage */
 					__( 'Buy %1$d, Get %2$d at %3$d%% OFF!', 'bogofy' ),

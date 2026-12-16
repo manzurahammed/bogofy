@@ -86,18 +86,86 @@ class ProductPageTest extends TestCase {
 	 * Call a private ProductPage method.
 	 *
 	 * @param string $name Method name.
-	 * @param array  $args Arguments.
+	 * @param mixed  ...$args Arguments.
 	 *
 	 * @return mixed
 	 */
-	private function call_private( $name, array $args ) {
+	private function call( $name, ...$args ) {
 		$page   = new ProductPage( $this->createMock( RuleRepository::class ) );
 		$method = new \ReflectionMethod( $page, $name );
 		if ( PHP_VERSION_ID < 80100 ) {
 			$method->setAccessible( true );
 		}
 
-		return $method->invokeArgs( $page, $args );
+		return $method->invoke( $page, ...$args );
+	}
+
+	/**
+	 * A "buy 2 get 1, $5 off" rule, with store price formatting.
+	 *
+	 * @return Rule
+	 */
+	private function fixed_rule() {
+		Functions\when( 'wp_strip_all_tags' )->alias( 'strip_tags' );
+		Functions\when( 'wc_price' )->alias(
+			static function ( $amount ) {
+				return '<span class="woocommerce-Price-amount"><bdi><span class="woocommerce-Price-currencySymbol">&#36;</span>' . number_format( $amount, 2 ) . '</bdi></span>';
+			}
+		);
+
+		$rule                 = new Rule();
+		$rule->rule_type      = Rule::TYPE_BUY_X_GET_X_DISCOUNTED;
+		$rule->buy_quantity   = 2;
+		$rule->free_quantity  = 1;
+		$rule->discount_type  = Rule::DISCOUNT_FIXED;
+		$rule->discount_value = 5;
+
+		return $rule;
+	}
+
+	/**
+	 * Fixed-amount rules show the amount, not a percentage.
+	 */
+	public function test_fixed_discount_labels_show_the_amount() {
+		$rule = $this->fixed_rule();
+
+		$this->assertSame( 'Buy 2 Get 1 at $5.00 off', $this->call( 'get_badge_label', $rule ) );
+		$this->assertSame( 'Buy 2, Get 1 at $5.00 OFF!', $this->call( 'get_default_message', $rule ) );
+	}
+
+	/**
+	 * In a custom message, {discount} is the formatted amount for fixed rules.
+	 */
+	public function test_discount_placeholder_is_the_amount_for_fixed_rules() {
+		$this->assertSame( 'Save $5.00 today', $this->call( 'parse_message_template', 'Save {discount} today', $this->fixed_rule() ) );
+	}
+
+	/**
+	 * A spend rule advertises its threshold and gift, not a "buy N" set.
+	 */
+	public function test_spend_rule_messages_name_the_threshold() {
+		Functions\when( 'wp_strip_all_tags' )->alias( 'strip_tags' );
+		Functions\when( 'wc_price' )->justReturn( '<span class="amount">$75.00&nbsp;</span>' );
+		Functions\when( 'wc_get_product' )->justReturn(
+			new class() {
+				public function get_name() {
+					return 'Tote';
+				}
+			}
+		);
+
+		$rule = Rule::from_request(
+			array(
+				'title'            => 'Tote',
+				'rule_type'        => Rule::TYPE_SPEND_GET_GIFT,
+				'free_product_ids' => array( 50 ),
+				'conditions'       => array( 'min_subtotal' => 75 ),
+			)
+		);
+
+		$this->assertSame( 'Free gift over $75.00', $this->call( 'get_badge_label', $rule ) );
+		$this->assertSame( 'Spend $75.00, get Tote FREE!', $this->call( 'get_default_message', $rule ) );
+		$this->assertSame( 'Over $75.00? Tote is on us', $this->call( 'parse_message_template', 'Over {min_spend}? {free_product} is on us', $rule ) );
 	}
 
 	/**
@@ -114,14 +182,14 @@ class ProductPageTest extends TestCase {
 			)
 		);
 
-		$this->assertSame( 'Buy any 3, cheapest free', $this->call_private( 'get_badge_label', array( $free ) ) );
-		$this->assertSame( 'Buy any 3, get the cheapest 1 FREE!', $this->call_private( 'get_default_message', array( $free ) ) );
+		$this->assertSame( 'Buy any 3, cheapest free', $this->call( 'get_badge_label', $free ) );
+		$this->assertSame( 'Buy any 3, get the cheapest 1 FREE!', $this->call( 'get_default_message', $free ) );
 
 		$off                 = clone $free;
 		$off->discount_type  = Rule::DISCOUNT_PERCENTAGE;
 		$off->discount_value = 50;
 
-		$this->assertSame( 'Buy any 3, cheapest 50% off', $this->call_private( 'get_badge_label', array( $off ) ) );
-		$this->assertSame( 'Buy any 3, get the cheapest 1 at 50% OFF!', $this->call_private( 'get_default_message', array( $off ) ) );
+		$this->assertSame( 'Buy any 3, cheapest 50% off', $this->call( 'get_badge_label', $off ) );
+		$this->assertSame( 'Buy any 3, get the cheapest 1 at 50% OFF!', $this->call( 'get_default_message', $off ) );
 	}
 }

@@ -81,6 +81,34 @@ class CartDisplayTest extends TestCase {
 	}
 
 	/**
+	 * A spend rule's gift note names the threshold instead of a trigger product.
+	 */
+	public function test_spend_gift_note_names_the_threshold() {
+		Monkey\Functions\when( 'wp_strip_all_tags' )->alias( 'strip_tags' );
+		Monkey\Functions\when( 'wc_price' )->justReturn( '<span>$75.00</span>' );
+
+		$rule = Rule::from_request(
+			array(
+				'title'      => 'Tote',
+				'rule_type'  => Rule::TYPE_SPEND_GET_GIFT,
+				'conditions' => array( 'min_subtotal' => 75 ),
+			)
+		);
+
+		$out = $this->display_with_rule( $rule )->add_item_data(
+			array(),
+			array(
+				CartHandler::BOGO_ITEM_KEY => true,
+				CartHandler::BOGO_RULE_KEY => 3,
+			)
+		);
+
+		$this->assertStringContainsString( '$75.00', $out[0]['value'] );
+		$this->assertStringContainsString( 'subtotal', $out[0]['value'] );
+		$this->assertStringNotContainsString( 'Quantity linked', $out[0]['value'] );
+	}
+
+	/**
 	 * The note names the product in the cart, not the rule's first product.
 	 */
 	public function test_gift_note_names_the_product_that_was_bought() {
