@@ -7,6 +7,7 @@
 
 namespace Bogofy\Admin;
 
+use Bogofy\Cart\CartSimulator;
 use Bogofy\Models\Rule;
 use Bogofy\Models\RuleRepository;
 use WP_REST_Request;
@@ -141,6 +142,43 @@ class RestApi {
 					'methods'             => WP_REST_Server::CREATABLE,
 					'callback'            => array( $this, 'update_settings' ),
 					'permission_callback' => array( $this, 'check_permission' ),
+				),
+			)
+		);
+
+		// Cart preview: run the real rule engine on a test cart.
+		register_rest_route(
+			self::NAMESPACE,
+			'/simulate',
+			array(
+				array(
+					'methods'             => WP_REST_Server::CREATABLE,
+					'callback'            => array( $this, 'simulate_cart' ),
+					'permission_callback' => array( $this, 'check_permission' ),
+					'args'                => array(
+						'items' => array(
+							'required'          => true,
+							'type'              => 'array',
+							'maxItems'          => CartSimulator::MAX_LINES,
+							'items'             => array(
+								'type'       => 'object',
+								'properties' => array(
+									'product_id' => array(
+										'type'     => 'integer',
+										'minimum'  => 1,
+										'required' => true,
+									),
+									'quantity'   => array(
+										'type'     => 'integer',
+										'minimum'  => 1,
+										'maximum'  => 999,
+										'required' => true,
+									),
+								),
+							),
+							'validate_callback' => 'rest_validate_request_arg',
+						),
+					),
 				),
 			)
 		);
@@ -584,6 +622,24 @@ class RestApi {
 		}
 
 		return new WP_REST_Response( Settings::get_all(), 200 );
+	}
+
+	/**
+	 * Run the rule engine on a test cart and report what it would contain.
+	 *
+	 * Uses the same eligibility and discount code as the storefront cart, on an
+	 * in-memory cart, so the shopper's cart and session are never touched.
+	 *
+	 * @since 2.3.0
+	 *
+	 * @param WP_REST_Request $request Request with `items`: product_id and quantity pairs.
+	 *
+	 * @return WP_REST_Response
+	 */
+	public function simulate_cart( WP_REST_Request $request ) {
+		$simulator = new CartSimulator( $this->repository );
+
+		return new WP_REST_Response( $simulator->run( (array) $request->get_param( 'items' ) ), 200 );
 	}
 
 	/**
