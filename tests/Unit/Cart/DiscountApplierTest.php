@@ -562,8 +562,8 @@ class DiscountApplierTest extends TestCase {
 	 */
 	private function stock_cart( array $products, array $contents ) {
 		return new class( $products, $contents ) {
-			public $cart_contents;
-			private $products;
+			public $cart_contents = array();
+			private $products     = array();
 
 			public function __construct( $products, $contents ) {
 				$this->products      = $products;
