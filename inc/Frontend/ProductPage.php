@@ -160,7 +160,7 @@ class ProductPage {
 		$text = html_entity_decode( wp_strip_all_tags( wc_price( (float) $rule->conditions['min_subtotal'] ) ), ENT_QUOTES, 'UTF-8' );
 
 		// Currency symbols can carry their own non-breaking space.
-		return trim( preg_replace( '/^[\s\x{00A0}]+|[\s\x{00A0}]+$/u', '', $text ) );
+		return trim( preg_replace( '/(?:^[\s\x{00A0}]+)|(?:[\s\x{00A0}]+$)/u', '', $text ) );
 	}
 
 	/**
