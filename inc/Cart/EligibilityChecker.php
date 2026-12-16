@@ -29,11 +29,27 @@ class EligibilityChecker implements EligibilityCheckerInterface {
 	 * @return array Array of eligible cart items.
 	 */
 	public function get_eligible_items( $cart, Rule $rule ) {
-		$eligible_items = array();
-
 		if ( ! $this->meets_cart_minimums( $cart, $rule ) ) {
-			return $eligible_items;
+			return array();
 		}
+
+		return $this->get_qualifying_items( $cart, $rule );
+	}
+
+	/**
+	 * Get the cart items a rule targets, whether or not the cart meets its minimums.
+	 *
+	 * Gift lines and excluded products never qualify.
+	 *
+	 * @since 2.3.0
+	 *
+	 * @param \WC_Cart $cart Cart object.
+	 * @param Rule     $rule Rule object.
+	 *
+	 * @return array Qualifying cart items keyed by cart item key.
+	 */
+	public function get_qualifying_items( $cart, Rule $rule ) {
+		$eligible_items = array();
 
 		foreach ( $cart->get_cart() as $cart_item_key => $cart_item ) {
 			// Skip BOGO free items.
@@ -54,10 +70,7 @@ class EligibilityChecker implements EligibilityCheckerInterface {
 	/**
 	 * Check whether the cart reaches the rule's minimum subtotal and item count.
 	 *
-	 * Both are measured over the paid lines the rule doesn't exclude: BOGO gift
-	 * lines and excluded products never count. The subtotal uses each line's
-	 * price before any BOGO discount (its baseline) times its quantity, so a
-	 * rule's own discount can't push the cart back under its minimum.
+	 * See cart_shortfall() for what counts.
 	 *
 	 * @since 2.2.0
 	 *
@@ -67,11 +80,90 @@ class EligibilityChecker implements EligibilityCheckerInterface {
 	 * @return bool
 	 */
 	public function meets_cart_minimums( $cart, Rule $rule ) {
+		$shortfall = $this->cart_shortfall( $cart, $rule );
+
+		return $shortfall['subtotal'] <= 0 && $shortfall['items'] <= 0;
+	}
+
+	/**
+	 * Project what a cart below the rule's minimums still needs, and what it earns.
+	 *
+	 * Assumes the shopper adds more of the cheapest qualifying product, as cart
+	 * nudges do: enough to complete a set and reach the minimum item count.
+	 * Those items count toward the minimum subtotal, so `spend` is what is
+	 * left to spend after them. The reward uses the rule's own terms, without
+	 * the `bogofy_free_quantity` filter, which needs real cart items.
+	 *
+	 * @since 2.3.0
+	 *
+	 * @param \WC_Cart $cart             Cart object.
+	 * @param array    $qualifying_items Result of get_qualifying_items().
+	 * @param Rule     $rule             Rule object.
+	 *
+	 * @return array{remaining:int,spend:float,free_qty:int}|null Null when the cart
+	 *         meets the minimums, nothing qualifies, or nothing would be earned.
+	 */
+	public function get_minimum_unlock( $cart, $qualifying_items, Rule $rule ) {
+		$shortfall = $this->cart_shortfall( $cart, $rule );
+
+		if ( empty( $qualifying_items ) || ( $shortfall['subtotal'] <= 0 && $shortfall['items'] <= 0 ) ) {
+			return null;
+		}
+
+		$total_quantity = 0;
+		$cheapest       = null;
+
+		foreach ( $qualifying_items as $cart_item_key => $cart_item ) {
+			$total_quantity += (int) $cart_item['quantity'];
+			$price           = $this->baseline_price( $cart, $cart_item_key, $cart_item );
+			$cheapest        = null === $cheapest ? $price : min( $cheapest, $price );
+		}
+
+		$to_complete = max( 0, max( 1, (int) $rule->buy_quantity ) - $total_quantity );
+		$remaining   = max( $to_complete, $shortfall['items'] );
+		$next_total  = $total_quantity + $remaining;
+		$free_qty    = $this->earned_free_quantity( $next_total, $rule );
+
+		// Discounted rules discount the bought items themselves.
+		if ( Rule::TYPE_BUY_X_GET_X_DISCOUNTED === $rule->rule_type ) {
+			$free_qty = min( $free_qty, $next_total );
+		}
+
+		if ( $free_qty < 1 ) {
+			return null;
+		}
+
+		$decimals = $this->price_decimals();
+
+		return array(
+			'remaining' => $remaining,
+			'spend'     => max( 0.0, round( $shortfall['subtotal'] - $remaining * (float) $cheapest, $decimals ) ),
+			'free_qty'  => $free_qty,
+		);
+	}
+
+	/**
+	 * How far the cart is from the rule's minimum subtotal and item count.
+	 *
+	 * Both are measured over the paid lines the rule doesn't exclude: BOGO gift
+	 * lines and excluded products never count. The subtotal uses each line's
+	 * price before any BOGO discount (its baseline) times its quantity, so a
+	 * rule's own discount can't push the cart back under its minimum.
+	 *
+	 * @param \WC_Cart $cart Cart object.
+	 * @param Rule     $rule Rule object.
+	 *
+	 * @return array{subtotal:float,items:int} Amount and items still missing; 0 when met.
+	 */
+	private function cart_shortfall( $cart, Rule $rule ) {
 		$min_subtotal = (float) $rule->conditions['min_subtotal'];
 		$min_items    = (int) $rule->conditions['min_items'];
 
 		if ( $min_subtotal <= 0 && $min_items <= 0 ) {
-			return true;
+			return array(
+				'subtotal' => 0.0,
+				'items'    => 0,
+			);
 		}
 
 		$subtotal = 0.0;
@@ -95,9 +187,22 @@ class EligibilityChecker implements EligibilityCheckerInterface {
 
 		// Compare whole currency amounts: an unrounded float sum such as
 		// 3 x 0.30 lands just under 0.90 and would miss an exact minimum.
-		$decimals = function_exists( 'wc_get_price_decimals' ) ? absint( wc_get_price_decimals() ) : 2;
+		$decimals = $this->price_decimals();
+		$missing  = round( round( $min_subtotal, $decimals ) - round( $subtotal, $decimals ), $decimals );
 
-		return round( $subtotal, $decimals ) >= round( $min_subtotal, $decimals ) && $items >= $min_items;
+		return array(
+			'subtotal' => max( 0.0, $missing ),
+			'items'    => max( 0, $min_items - $items ),
+		);
+	}
+
+	/**
+	 * The store's price decimals.
+	 *
+	 * @return int
+	 */
+	private function price_decimals() {
+		return function_exists( 'wc_get_price_decimals' ) ? absint( wc_get_price_decimals() ) : 2;
 	}
 
 	/**

@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from "react";
 import PropTypes from "prop-types";
 import clsx from "clsx";
-import { __ } from "@wordpress/i18n";
+import { __, sprintf } from "@wordpress/i18n";
+import { discountError } from "@/utils/discount";
+import { ExclusiveToggle } from "./ExclusiveToggle";
 import { ProductSearch } from "../Shared/ProductSearch";
 import { CategorySearch } from "../Shared/CategorySearch";
 import {
@@ -12,6 +14,9 @@ import {
   validateConditions,
 } from "./CartConditions";
 import { get } from "../../services/api";
+
+const currencySymbol =
+  window.bogoAdmin?.currency?.symbol || window.bogoAdmin?.currencySymbol || "$";
 
 /**
  * Fetch real names for saved product/category IDs so the edit
@@ -98,8 +103,11 @@ const defaultFormData = {
   free_product_ids: [],
   category_ids: [],
   max_free_qty: "",
+  usage_limit: "",
+  usage_limit_per_customer: "",
   message_template: "",
   priority: 10,
+  exclusive: false,
   start_date: "",
   end_date: "",
   conditions: emptyConditions,
@@ -127,6 +135,8 @@ export function RuleForm({
         ...defaultFormData,
         ...initialData,
         max_free_qty: initialData.max_free_qty || "",
+        usage_limit: initialData.usage_limit ?? "",
+        usage_limit_per_customer: initialData.usage_limit_per_customer ?? "",
         start_date: initialData.start_date
           ? initialData.start_date.slice(0, 16)
           : "",
@@ -186,6 +196,22 @@ export function RuleForm({
 
   const isSpend = formData.rule_type === "spend_get_gift";
 
+  // A discounted rule needs a percentage or fixed discount; the rest give a
+  // free item. Saving a discounted rule as "free" is what this prevents.
+  const handleRuleTypeChange = (e) => {
+    const ruleType = e.target.value;
+    setFormData((prev) => ({
+      ...prev,
+      rule_type: ruleType,
+      discount_type:
+        ruleType !== "buy_x_get_x_discounted"
+          ? "free"
+          : prev.discount_type === "fixed"
+            ? "fixed"
+            : "percentage",
+    }));
+  };
+
   const validate = () => {
     const newErrors = {};
     if (!formData.title.trim()) {
@@ -197,11 +223,11 @@ export function RuleForm({
     if (formData.free_quantity < 1) {
       newErrors.free_quantity = __("Must be at least 1", "bogofy");
     }
-    if (
+    const discountProblem =
       formData.rule_type === "buy_x_get_x_discounted" &&
-      (formData.discount_value <= 0 || formData.discount_value > 100)
-    ) {
-      newErrors.discount_value = __("Must be between 1 and 100", "bogofy");
+      discountError(formData.discount_type, formData.discount_value);
+    if (discountProblem) {
+      newErrors.discount_value = discountProblem;
     }
     if (
       !isSpend &&
@@ -266,6 +292,7 @@ export function RuleForm({
     formData.rule_type === "buy_x_get_y" ||
     formData.rule_type === "buy_cat_get_free";
   const showDiscountValue = formData.rule_type === "buy_x_get_x_discounted";
+  const isFixedDiscount = formData.discount_type === "fixed";
 
   return (
     <form id={formId} onSubmit={handleSubmit} className="bogo-space-y-6">
@@ -314,7 +341,7 @@ export function RuleForm({
                       name="rule_type"
                       value={type.value}
                       checked={formData.rule_type === type.value}
-                      onChange={handleChange}
+                      onChange={handleRuleTypeChange}
                       className="bogo-mr-3"
                     />
                     <span className="bogo-font-medium bogo-text-gray-900">
@@ -385,21 +412,47 @@ export function RuleForm({
 
           {showDiscountValue && (
             <div>
-              <label className="bogo-label">
-                {__("Discount Percentage *", "bogofy")}
+              <label className="bogo-label" htmlFor="bogo-edit-discount-value">
+                {__("Discount *", "bogofy")}
               </label>
-              <input
-                type="number"
-                name="discount_value"
-                value={formData.discount_value}
-                onChange={handleChange}
-                min="1"
-                max="100"
-                className={clsx(
-                  "bogo-input",
-                  errors.discount_value && "bogo-border-danger-500",
-                )}
-              />
+              <div className="bogo-flex bogo-gap-2">
+                <input
+                  id="bogo-edit-discount-value"
+                  type="number"
+                  name="discount_value"
+                  value={formData.discount_value}
+                  onChange={handleChange}
+                  min={isFixedDiscount ? "0.01" : "1"}
+                  max={isFixedDiscount ? undefined : "100"}
+                  step={isFixedDiscount ? "0.01" : "1"}
+                  className={clsx(
+                    "bogo-input",
+                    errors.discount_value && "bogo-border-danger-500",
+                  )}
+                />
+                <select
+                  name="discount_type"
+                  aria-label={__("Discount type", "bogofy")}
+                  value={isFixedDiscount ? "fixed" : "percentage"}
+                  onChange={(e) =>
+                    setFormData((prev) => ({
+                      ...prev,
+                      discount_type: e.target.value,
+                      // A percentage is not an amount: ask for a new value.
+                      discount_value: "",
+                    }))
+                  }
+                  className="bogo-input"
+                >
+                  <option value="percentage">{__("% off", "bogofy")}</option>
+                  <option value="fixed">
+                    {
+                      /* translators: %s: currency symbol */
+                      sprintf(__("%s off", "bogofy"), currencySymbol)
+                    }
+                  </option>
+                </select>
+              </div>
               {errors.discount_value && (
                 <p className="bogo-text-sm bogo-text-danger-500 bogo-mt-1">
                   {errors.discount_value}
@@ -424,6 +477,44 @@ export function RuleForm({
           </div>
 
           <div>
+            <label className="bogo-label" htmlFor="bogo-rule-usage-limit">
+              {__("Total Uses", "bogofy")}
+            </label>
+            <input
+              id="bogo-rule-usage-limit"
+              type="number"
+              name="usage_limit"
+              value={formData.usage_limit}
+              onChange={handleChange}
+              min="1"
+              placeholder={__("Unlimited", "bogofy")}
+              className="bogo-input"
+            />
+            <p className="bogo-text-xs bogo-text-gray-500 bogo-mt-1">
+              {__("Completed orders that used this offer.", "bogofy")}
+            </p>
+          </div>
+
+          <div>
+            <label
+              className="bogo-label"
+              htmlFor="bogo-rule-usage-limit-per-customer"
+            >
+              {__("Uses Per Customer", "bogofy")}
+            </label>
+            <input
+              id="bogo-rule-usage-limit-per-customer"
+              type="number"
+              name="usage_limit_per_customer"
+              value={formData.usage_limit_per_customer}
+              onChange={handleChange}
+              min="1"
+              placeholder={__("Unlimited", "bogofy")}
+              className="bogo-input"
+            />
+          </div>
+
+          <div>
             <label className="bogo-label">{__("Priority", "bogofy")}</label>
             <input
               type="number"
@@ -438,6 +529,13 @@ export function RuleForm({
             </p>
           </div>
         </div>
+
+        <ExclusiveToggle
+          checked={!!formData.exclusive}
+          onChange={(value) =>
+            setFormData((prev) => ({ ...prev, exclusive: value }))
+          }
+        />
       </div>
 
       {/* Products & Categories */}

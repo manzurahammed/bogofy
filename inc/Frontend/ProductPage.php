@@ -126,6 +126,16 @@ class ProductPage {
 			return sprintf( __( 'Free gift over %s', 'bogofy' ), self::spend_amount( $rule ) );
 		}
 
+		if ( Rule::TYPE_BUY_X_GET_X_DISCOUNTED === $rule->rule_type && Rule::DISCOUNT_FIXED === $rule->discount_type ) {
+			return sprintf(
+				/* translators: 1: buy quantity, 2: discounted quantity, 3: amount off each, with currency */
+				__( 'Buy %1$d Get %2$d at %3$s off', 'bogofy' ),
+				$rule->buy_quantity,
+				$rule->free_quantity,
+				Price::plain( $rule->discount_value )
+			);
+		}
+
 		if ( Rule::TYPE_BUY_X_GET_X_DISCOUNTED === $rule->rule_type ) {
 			return sprintf(
 				/* translators: 1: buy quantity, 2: free quantity, 3: discount percentage */
@@ -157,10 +167,7 @@ class ProductPage {
 	 * @return string
 	 */
 	public static function spend_amount( Rule $rule ) {
-		$text = html_entity_decode( wp_strip_all_tags( wc_price( (float) $rule->conditions['min_subtotal'] ) ), ENT_QUOTES, 'UTF-8' );
-
-		// Currency symbols can carry their own non-breaking space.
-		return trim( preg_replace( '/(?:^[\s\x{00A0}]+)|(?:[\s\x{00A0}]+$)/u', '', $text ) );
+		return Price::plain( (float) $rule->conditions['min_subtotal'] );
 	}
 
 	/**
@@ -213,7 +220,7 @@ class ProductPage {
 			'{buy_qty}'      => $rule->buy_quantity,
 			'{free_qty}'     => $rule->free_quantity,
 			'{free_product}' => $free_product_name,
-			'{discount}'     => $rule->discount_value,
+			'{discount}'     => Price::discount_value( $rule ),
 			'{min_spend}'    => self::spend_amount( $rule ),
 			'{start_date}'   => $rule->start_date ? date_i18n( get_option( 'date_format' ), strtotime( $rule->start_date ) ) : '',
 			'{end_date}'     => $rule->end_date ? date_i18n( get_option( 'date_format' ), strtotime( $rule->end_date ) ) : '',
@@ -279,6 +286,16 @@ class ProductPage {
 					);
 
 			case Rule::TYPE_BUY_X_GET_X_DISCOUNTED:
+				if ( Rule::DISCOUNT_FIXED === $rule->discount_type ) {
+					return sprintf(
+						/* translators: 1: buy quantity, 2: discounted quantity, 3: amount off each, with currency */
+						__( 'Buy %1$d, Get %2$d at %3$s OFF!', 'bogofy' ),
+						$rule->buy_quantity,
+						$rule->free_quantity,
+						Price::plain( $rule->discount_value )
+					);
+				}
+
 				return sprintf(
 					/* translators: 1: buy quantity, 2: free quantity, 3: discount percentage */
 					__( 'Buy %1$d, Get %2$d at %3$d%% OFF!', 'bogofy' ),
