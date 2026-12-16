@@ -450,4 +450,320 @@ class RuleTest extends TestCase {
 		$rule->conditions['exclude_sale_items'] = true;
 		$this->assertTrue( $rule->excludes_product( array( 6 ), array( 9 ), true ) );
 	}
+
+	/**
+	 * Tiers round-trip as an ordered list, and the first tier is the rule's base terms.
+	 */
+	public function test_tiers_are_read_and_written() {
+		$rule = Rule::from_db(
+			array(
+				'rule_type' => Rule::TYPE_BUY_X_GET_X,
+				'tiers'     => '[{"buy":2,"free":1},{"buy":"4","free":"3"}]',
+			)
+		);
+
+		$this->assertSame(
+			array(
+				array(
+					'buy'  => 2,
+					'free' => 1,
+				),
+				array(
+					'buy'  => 4,
+					'free' => 3,
+				),
+			),
+			$rule->tiers
+		);
+		$this->assertSame( array(), Rule::from_db( array( 'tiers' => null ) )->tiers );
+
+		$rule = Rule::from_request(
+			array(
+				'title'         => 'Tiers',
+				'rule_type'     => Rule::TYPE_BUY_X_GET_X,
+				'buy_quantity'  => 9,
+				'free_quantity' => 9,
+				'tiers'         => array(
+					array(
+						'buy'  => '3',
+						'free' => '1',
+					),
+					array(
+						'buy'  => 6,
+						'free' => 3,
+					),
+				),
+			)
+		);
+
+		$this->assertSame( 3, $rule->buy_quantity );
+		$this->assertSame( 1, $rule->free_quantity );
+		$this->assertSame( '[{"buy":3,"free":1},{"buy":6,"free":3}]', $rule->to_db_array()['tiers'] );
+		$this->assertSame( 6, $rule->to_array()['tiers'][1]['buy'] );
+		$this->assertNull( Rule::from_request( array( 'title' => 'x' ) )->to_db_array()['tiers'] );
+	}
+
+	/**
+	 * Tiers need increasing buy quantities, a free quantity, and a type that supports them.
+	 */
+	public function test_tier_validation() {
+		$tiers = static function ( array $pairs ) {
+			return array_map(
+				static function ( $pair ) {
+					return array(
+						'buy'  => $pair[0],
+						'free' => $pair[1],
+					);
+				},
+				$pairs
+			);
+		};
+		$base  = array(
+			'title'     => 'Tiers',
+			'rule_type' => Rule::TYPE_BUY_X_GET_X,
+		);
+
+		$this->assertTrue( Rule::from_request( $base + array( 'tiers' => $tiers( array( array( 2, 1 ), array( 4, 3 ) ) ) ) )->validate() );
+
+		$cases = array(
+			'same buy twice'  => array( array( 2, 1 ), array( 2, 3 ) ),
+			'decreasing buy'  => array( array( 4, 3 ), array( 2, 1 ) ),
+			'no free'         => array( array( 2, 0 ), array( 4, 3 ) ),
+		);
+
+		foreach ( $cases as $label => $pairs ) {
+			$result = Rule::from_request( $base + array( 'tiers' => $tiers( $pairs ) ) )->validate();
+			$this->assertSame( 'invalid_tiers', $result instanceof \WP_Error ? $result->get_error_code() : 'valid', $label );
+		}
+
+		$gift = Rule::from_request(
+			array(
+				'title'     => 'Tiers',
+				'rule_type' => Rule::TYPE_BUY_X_GET_Y,
+				'tiers'     => $tiers( array( array( 2, 1 ), array( 4, 3 ) ) ),
+			)
+		);
+		$this->assertSame( 'invalid_tiers', $gift->validate()->get_error_code() );
+	}
+
+	/**
+	 * Mix & match: a set of at least 2, fewer free than the set, free or percentage.
+	 */
+	public function test_mix_match_validation() {
+		$data = array(
+			'title'         => 'Mix',
+			'rule_type'     => Rule::TYPE_BUY_MIX_MATCH,
+			'apply_to'      => Rule::APPLY_ALL_PRODUCTS,
+			'buy_quantity'  => 3,
+			'free_quantity' => 1,
+			'discount_type' => Rule::DISCOUNT_FREE,
+		);
+
+		$this->assertTrue( Rule::from_request( $data )->validate() );
+		$this->assertTrue( Rule::from_request( array_merge( $data, array( 'discount_type' => Rule::DISCOUNT_PERCENTAGE, 'discount_value' => 40 ) ) )->validate() );
+		$this->assertSame( 'Mix & Match', Rule::from_request( $data )->get_type_label() );
+
+		foreach (
+			array(
+				array( 'buy_quantity' => 1 ),
+				array( 'free_quantity' => 3 ),
+				array( 'discount_type' => Rule::DISCOUNT_PERCENTAGE, 'discount_value' => 0 ),
+			) as $bad
+		) {
+			$this->assertInstanceOf( \WP_Error::class, Rule::from_request( array_merge( $data, $bad ) )->validate(), wp_json_encode( $bad ) );
+		}
+	}
+
+	/**
+	 * Mix & match and discounted rules price existing lines; the rest add gift lines.
+	 */
+	public function test_discounts_in_place() {
+		$rule = new Rule();
+
+		foreach ( array( Rule::TYPE_BUY_MIX_MATCH => true, Rule::TYPE_BUY_X_GET_X_DISCOUNTED => true, Rule::TYPE_BUY_X_GET_X => false, Rule::TYPE_BUY_X_GET_Y => false ) as $type => $expected ) {
+			$rule->rule_type = $type;
+			$this->assertSame( $expected, $rule->discounts_in_place(), $type );
+		}
+	}
+
+	/**
+	 * A spend rule has no trigger: it applies to any product, one item at a time.
+	 */
+	public function test_spend_rule_is_normalised() {
+		$rule = Rule::from_request(
+			array(
+				'title'           => 'Tote',
+				'rule_type'       => Rule::TYPE_SPEND_GET_GIFT,
+				'apply_to'        => Rule::APPLY_SPECIFIC_PRODUCTS,
+				'buy_product_ids' => array( 3 ),
+				'category_ids'    => array( 4 ),
+				'buy_quantity'    => 3,
+			)
+		);
+
+		$this->assertSame( Rule::APPLY_ALL_PRODUCTS, $rule->apply_to );
+		$this->assertSame( array(), $rule->buy_product_ids );
+		$this->assertSame( array(), $rule->category_ids );
+		$this->assertSame( 1, $rule->buy_quantity );
+		$this->assertSame( 'Spend X Get a Gift', $rule->get_type_label() );
+	}
+
+	/**
+	 * A spend rule needs a threshold above zero and a gift.
+	 */
+	public function test_spend_rule_needs_a_threshold_and_a_gift() {
+		$data = array(
+			'title'            => 'Tote',
+			'rule_type'        => Rule::TYPE_SPEND_GET_GIFT,
+			'free_product_ids' => array( 50, 51 ),
+			'conditions'       => array( 'min_subtotal' => 75 ),
+		);
+
+		$rule = Rule::from_request( $data );
+		$this->assertTrue( $rule->validate() );
+		$this->assertTrue( $rule->offers_gift_choice() );
+
+		$no_threshold = Rule::from_request( array_merge( $data, array( 'conditions' => array() ) ) );
+		$this->assertSame( 'invalid_spend_threshold', $no_threshold->validate()->get_error_code() );
+
+		$no_gift = Rule::from_request( array_merge( $data, array( 'free_product_ids' => array() ) ) );
+		$this->assertSame( 'invalid_gift_products', $no_gift->validate()->get_error_code() );
+	}
+
+	/**
+	 * Usage limits round-trip; empty means unlimited.
+	 */
+	public function test_usage_limits_are_read_and_written() {
+		$rule = new Rule();
+		$this->assertNull( $rule->usage_limit );
+		$this->assertNull( $rule->usage_limit_per_customer );
+
+		$rule = Rule::from_db(
+			array(
+				'usage_limit'              => '100',
+				'usage_limit_per_customer' => null,
+			)
+		);
+		$this->assertSame( 100, $rule->usage_limit );
+		$this->assertNull( $rule->usage_limit_per_customer );
+
+		$rule = Rule::from_request(
+			array(
+				'usage_limit'              => '',
+				'usage_limit_per_customer' => '1',
+			)
+		);
+		$this->assertNull( $rule->usage_limit );
+		$this->assertSame( 1, $rule->usage_limit_per_customer );
+		$this->assertNull( $rule->to_db_array()['usage_limit'] );
+		$this->assertSame( 1, $rule->to_db_array()['usage_limit_per_customer'] );
+		$this->assertSame( 1, $rule->to_array()['usage_limit_per_customer'] );
+	}
+
+	/**
+	 * A limit, when set, must be at least 1.
+	 */
+	public function test_validate_rejects_limits_below_one() {
+		foreach ( array( 'usage_limit', 'usage_limit_per_customer' ) as $field ) {
+			foreach ( array( '-1', '0' ) as $value ) {
+				$rule = Rule::from_request(
+					array(
+						'title' => 'Rule',
+						$field  => $value,
+					)
+				);
+
+				$this->assertInstanceOf( \WP_Error::class, $rule->validate(), "$field = $value" );
+			}
+		}
+
+		$this->assertTrue( Rule::from_request( array( 'title' => 'Rule', 'usage_limit' => '5' ) )->validate() );
+	}
+
+	/**
+	 * The exclusive flag round-trips through the database and the API.
+	 */
+	public function test_exclusive_flag_is_read_and_written() {
+		$this->assertFalse( ( new Rule() )->exclusive );
+		$this->assertFalse( Rule::from_db( array( 'title' => 'Legacy' ) )->exclusive );
+		$this->assertTrue( Rule::from_db( array( 'exclusive' => '1' ) )->exclusive );
+		$this->assertTrue( Rule::from_request( array( 'exclusive' => true ) )->exclusive );
+		$this->assertFalse( Rule::from_request( array( 'exclusive' => 'false' ) )->exclusive );
+
+		$rule            = new Rule();
+		$rule->exclusive = true;
+
+		$this->assertSame( 1, $rule->to_db_array()['exclusive'] );
+		$this->assertTrue( $rule->to_array()['exclusive'] );
+	}
+
+	/**
+	 * A discounted rule with the given discount.
+	 *
+	 * @param string $type  Discount type.
+	 * @param float  $value Discount value.
+	 *
+	 * @return Rule
+	 */
+	private function discounted_rule( $type, $value ) {
+		$rule                 = new Rule();
+		$rule->title          = 'Rule';
+		$rule->rule_type      = Rule::TYPE_BUY_X_GET_X_DISCOUNTED;
+		$rule->discount_type  = $type;
+		$rule->discount_value = $value;
+
+		return $rule;
+	}
+
+	/**
+	 * A fixed amount is valid on discounted rules, and isn't capped at 100.
+	 */
+	public function test_validate_accepts_fixed_discount() {
+		$this->assertTrue( $this->discounted_rule( Rule::DISCOUNT_FIXED, 5 )->validate() );
+		$this->assertTrue( $this->discounted_rule( Rule::DISCOUNT_FIXED, 150 )->validate() );
+	}
+
+	/**
+	 * A fixed amount must be positive.
+	 */
+	public function test_validate_rejects_non_positive_fixed_discount() {
+		$this->assertInstanceOf( \WP_Error::class, $this->discounted_rule( Rule::DISCOUNT_FIXED, 0 )->validate() );
+		$this->assertInstanceOf( \WP_Error::class, $this->discounted_rule( Rule::DISCOUNT_FIXED, -5 )->validate() );
+	}
+
+	/**
+	 * Only Buy X Get X Discounted takes a fixed amount.
+	 */
+	public function test_validate_rejects_fixed_discount_on_gift_rules() {
+		$rule            = $this->discounted_rule( Rule::DISCOUNT_FIXED, 5 );
+		$rule->rule_type = Rule::TYPE_BUY_X_GET_Y;
+
+		$this->assertInstanceOf( \WP_Error::class, $rule->validate() );
+	}
+
+	/**
+	 * The per-unit discount for each discount type.
+	 */
+	public function test_discount_amount_per_type() {
+		$gift            = $this->discounted_rule( Rule::DISCOUNT_FREE, 100 );
+		$gift->rule_type = Rule::TYPE_BUY_X_GET_Y;
+
+		$this->assertSame( 20.0, $gift->discount_amount( 20 ) );
+		$this->assertSame( 5.0, $this->discounted_rule( Rule::DISCOUNT_PERCENTAGE, 25 )->discount_amount( 20 ) );
+		$this->assertSame( 5.0, $this->discounted_rule( Rule::DISCOUNT_FIXED, 5 )->discount_amount( 20 ) );
+	}
+
+	/**
+	 * A fixed amount never takes a price below zero.
+	 */
+	public function test_fixed_discount_amount_is_capped_at_the_price() {
+		$this->assertSame( 8.0, $this->discounted_rule( Rule::DISCOUNT_FIXED, 30 )->discount_amount( 8 ) );
+	}
+
+	/**
+	 * A discounted rule stored as "free" keeps pricing from its value, as before.
+	 */
+	public function test_discounted_rule_stored_as_free_uses_its_percentage() {
+		$this->assertSame( 4.0, $this->discounted_rule( Rule::DISCOUNT_FREE, 20 )->discount_amount( 20 ) );
+	}
 }

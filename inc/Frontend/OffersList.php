@@ -262,7 +262,7 @@ class OffersList {
 	 * @return string[] List items.
 	 */
 	private function gift_links( Rule $rule ) {
-		if ( ! in_array( $rule->rule_type, array( Rule::TYPE_BUY_X_GET_Y, Rule::TYPE_BUY_CAT_GET_FREE ), true ) ) {
+		if ( ! $rule->grants_gift_product() ) {
 			return array();
 		}
 

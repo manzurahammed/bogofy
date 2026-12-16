@@ -152,6 +152,31 @@ class OffersListTest extends TestCase {
 	}
 
 	/**
+	 * A "Spend X, get a gift" offer lists its gift too.
+	 */
+	public function test_spend_offer_lists_its_gift() {
+		Functions\when( 'wp_strip_all_tags' )->alias( 'strip_tags' );
+		Functions\when( 'wc_price' )->justReturn( '$75.00' );
+
+		$html = $this->offers(
+			array(
+				$this->rule(
+					1,
+					array(
+						'rule_type'        => Rule::TYPE_SPEND_GET_GIFT,
+						'free_product_ids' => array( 50 ),
+						'conditions'       => array( 'min_subtotal' => 75 ),
+					)
+				),
+			)
+		)->render();
+
+		$this->assertStringContainsString( 'Applies to every product', $html );
+		$this->assertStringContainsString( 'bogo-offers__gift', $html );
+		$this->assertStringContainsString( 'href="https://shop.test/p/50"', $html );
+	}
+
+	/**
 	 * Product names are escaped.
 	 */
 	public function test_product_names_are_escaped() {
