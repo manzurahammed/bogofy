@@ -169,7 +169,7 @@ class StringTranslation {
 			return;
 		}
 
-		$fingerprint = md5( (string) wp_json_encode( $templates ) );
+		$fingerprint = hash( 'sha256', (string) wp_json_encode( $templates ) );
 
 		if ( get_option( self::FINGERPRINT_OPTION ) === $fingerprint ) {
 			return;
