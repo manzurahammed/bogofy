@@ -67,6 +67,7 @@ class Schema {
 			conditions TEXT,
 			usage_limit INT(11) DEFAULT NULL,
 			usage_limit_per_customer INT(11) DEFAULT NULL,
+			exclusive TINYINT(1) NOT NULL DEFAULT 0,
 			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
 			updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 			PRIMARY KEY (id),

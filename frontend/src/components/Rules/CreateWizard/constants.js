@@ -45,6 +45,7 @@ export const defaultData = {
   usage_limit_per_customer: "",
   message_template: "",
   priority: 10,
+  exclusive: false,
   start_date: "",
   end_date: "",
   conditions: emptyConditions,
