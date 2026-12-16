@@ -286,6 +286,106 @@ namespace Bogofy\Tests\Unit\Cart {
 		}
 
 		/**
+		 * An applying exclusive rule removes a lower-priority rule's gift.
+		 */
+		public function test_sync_removes_gifts_of_rules_an_exclusive_rule_suppresses() {
+			Functions\when( 'get_option' )->justReturn( array( 'enabled' => true ) );
+
+			$exclusive            = $this->make_rule( Rule::TYPE_BUY_X_GET_X_DISCOUNTED );
+			$exclusive->id        = 1;
+			$exclusive->priority  = 5;
+			$exclusive->exclusive = true;
+
+			$gift_rule           = $this->make_rule( Rule::TYPE_BUY_X_GET_X );
+			$gift_rule->priority = 10;
+
+			$cart                = new \WC_Cart();
+			$cart->cart_contents = array(
+				'paid' => array(
+					'product_id'   => 1,
+					'variation_id' => 0,
+					'quantity'     => 2,
+					'data'         => new \Bogo_Fake_Priced_Product( 20 ),
+				),
+				'gift' => array(
+					'product_id'               => 1,
+					'variation_id'             => 0,
+					'quantity'                 => 1,
+					CartHandler::BOGO_ITEM_KEY => true,
+					CartHandler::BOGO_RULE_KEY => 5,
+				),
+			);
+
+			Functions\when( 'WC' )->justReturn( (object) array( 'cart' => $cart ) );
+			Actions\expectDone( 'bogofy_gift_removed' )->once()->with( 'gift', 5 );
+
+			$this->make_handler( array( $gift_rule, $exclusive ) )->sync_free_items();
+
+			$this->assertArrayNotHasKey( 'gift', $cart->cart_contents );
+		}
+
+		/**
+		 * A discounted rule below an applying exclusive rule discounts nothing.
+		 */
+		public function test_totals_skip_discounts_an_exclusive_rule_suppresses() {
+			Functions\when( 'get_option' )->justReturn( array( 'enabled' => true ) );
+
+			$exclusive            = $this->make_rule( Rule::TYPE_BUY_X_GET_X );
+			$exclusive->id        = 1;
+			$exclusive->priority  = 5;
+			$exclusive->exclusive = true;
+
+			$discounted           = $this->make_rule( Rule::TYPE_BUY_X_GET_X_DISCOUNTED );
+			$discounted->priority = 10;
+
+			$product             = new \Bogo_Fake_Priced_Product( 20 );
+			$cart                = new \WC_Cart();
+			$cart->cart_contents = array(
+				'paid' => array(
+					'key'          => 'paid',
+					'product_id'   => 1,
+					'variation_id' => 0,
+					'quantity'     => 2,
+					'data'         => $product,
+				),
+			);
+
+			$this->make_handler( array( $exclusive, $discounted ) )->apply_bogo_prices( $cart );
+
+			$this->assertSame( 20.0, (float) $product->get_price() );
+		}
+
+		/**
+		 * Without the exclusive flag the same rules stack, as before.
+		 */
+		public function test_totals_stack_rules_without_exclusive_flag() {
+			Functions\when( 'get_option' )->justReturn( array( 'enabled' => true ) );
+
+			$gift_rule           = $this->make_rule( Rule::TYPE_BUY_X_GET_X );
+			$gift_rule->id       = 1;
+			$gift_rule->priority = 5;
+
+			$discounted           = $this->make_rule( Rule::TYPE_BUY_X_GET_X_DISCOUNTED );
+			$discounted->priority = 10;
+
+			$product             = new \Bogo_Fake_Priced_Product( 20 );
+			$cart                = new \WC_Cart();
+			$cart->cart_contents = array(
+				'paid' => array(
+					'key'          => 'paid',
+					'product_id'   => 1,
+					'variation_id' => 0,
+					'quantity'     => 2,
+					'data'         => $product,
+				),
+			);
+
+			$this->make_handler( array( $gift_rule, $discounted ) )->apply_bogo_prices( $cart );
+
+			$this->assertLessThan( 20.0, (float) $product->get_price() );
+		}
+
+		/**
 		 * WooCommerce uses the return value of this filter to recalculate totals.
 		 */
 		public function test_on_cart_updated_returns_filter_value() {

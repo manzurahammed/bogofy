@@ -3,6 +3,7 @@ import PropTypes from "prop-types";
 import clsx from "clsx";
 import { __, sprintf } from "@wordpress/i18n";
 import { discountError } from "@/utils/discount";
+import { ExclusiveToggle } from "./ExclusiveToggle";
 import { ProductSearch } from "../Shared/ProductSearch";
 import { CategorySearch } from "../Shared/CategorySearch";
 import {
@@ -96,6 +97,7 @@ const defaultFormData = {
   max_free_qty: "",
   message_template: "",
   priority: 10,
+  exclusive: false,
   start_date: "",
   end_date: "",
   conditions: emptyConditions,
@@ -463,6 +465,13 @@ export function RuleForm({
             </p>
           </div>
         </div>
+
+        <ExclusiveToggle
+          checked={!!formData.exclusive}
+          onChange={(value) =>
+            setFormData((prev) => ({ ...prev, exclusive: value }))
+          }
+        />
       </div>
 
       {/* Products & Categories */}

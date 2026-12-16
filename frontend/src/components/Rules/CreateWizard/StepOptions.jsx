@@ -1,6 +1,7 @@
 import React from "react";
 import { __, sprintf } from "@wordpress/i18n";
 import { CartConditions } from "../CartConditions";
+import { ExclusiveToggle } from "../ExclusiveToggle";
 
 const currencySymbol =
   window.bogoAdmin?.currency?.symbol || window.bogoAdmin?.currencySymbol || "$";
@@ -114,6 +115,11 @@ function StepOptions({
             {__("lower wins when rules overlap", "bogofy")}
           </span>
         </div>
+
+        <ExclusiveToggle
+          checked={!!formData.exclusive}
+          onChange={(value) => set("exclusive", value)}
+        />
       </div>
 
       <div className="bogo-wizard__card">

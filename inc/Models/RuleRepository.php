@@ -174,7 +174,7 @@ class RuleRepository {
 		$result = $wpdb->insert(
 			$this->get_table(),
 			$rule->to_db_array(),
-			array( '%s', '%s', '%s', '%d', '%d', '%s', '%f', '%s', '%s', '%s', '%s', '%d', '%s', '%d', '%s', '%s', '%s' )
+			array( '%s', '%s', '%s', '%d', '%d', '%s', '%f', '%s', '%s', '%s', '%s', '%d', '%s', '%d', '%s', '%s', '%s', '%d' )
 		);
 
 		if ( false === $result ) {
@@ -200,7 +200,7 @@ class RuleRepository {
 			$this->get_table(),
 			$rule->to_db_array(),
 			array( 'id' => $rule->id ),
-			array( '%s', '%s', '%s', '%d', '%d', '%s', '%f', '%s', '%s', '%s', '%s', '%d', '%s', '%d', '%s', '%s', '%s' ),
+			array( '%s', '%s', '%s', '%d', '%d', '%s', '%f', '%s', '%s', '%s', '%s', '%d', '%s', '%d', '%s', '%s', '%s', '%d' ),
 			array( '%d' )
 		);
 

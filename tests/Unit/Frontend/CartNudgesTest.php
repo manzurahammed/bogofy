@@ -415,6 +415,23 @@ namespace Bogofy\Tests\Unit\Frontend {
 		}
 
 		/**
+		 * Rules an applying exclusive rule suppresses are not advertised.
+		 */
+		public function test_no_message_for_rules_an_exclusive_rule_suppresses() {
+			$exclusive               = $this->rule();
+			$exclusive->id           = 1;
+			$exclusive->priority     = 5;
+			$exclusive->buy_quantity = 1;
+			$exclusive->exclusive    = true;
+
+			$lower           = $this->rule();
+			$lower->id       = 2;
+			$lower->priority = 10;
+
+			$this->assertSame( array(), $this->nudges( $exclusive, $lower )->get_messages( $this->cart( 1 ) ) );
+		}
+
+		/**
 		 * Fixed-amount rules name the amount off in the nudge.
 		 */
 		public function test_fixed_discount_nudge_shows_the_amount() {
@@ -553,6 +570,30 @@ namespace Bogofy\Tests\Unit\Frontend {
 				array( 'Add 1 more item, then spend $20.00 more, to get 1 at $5.00 off!' ),
 				$this->nudges( $rule )->get_messages( $this->priced_cart( 2, 10 ) )
 			);
+		}
+
+		/**
+		 * An applying exclusive rule also silences a lower rule's spend nudge.
+		 */
+		public function test_no_spend_nudge_for_rules_an_exclusive_rule_suppresses() {
+			$lower           = $this->minimum_rule( array( 'min_subtotal' => 500 ) );
+			$lower->id       = 2;
+			$lower->priority = 10;
+
+			$exclusive               = $this->rule();
+			$exclusive->id           = 1;
+			$exclusive->priority     = 5;
+			$exclusive->buy_quantity = 1;
+
+			$this->assertSame(
+				array( 'Add 2 more items, then spend $470.00 more, to get 1 free!' ),
+				$this->nudges( $exclusive, $lower )->get_messages( $this->priced_cart( 1, 10 ) ),
+				'Without the flag the lower rule still nudges.'
+			);
+
+			$exclusive->exclusive = true;
+
+			$this->assertSame( array(), $this->nudges( $exclusive, $lower )->get_messages( $this->priced_cart( 1, 10 ) ) );
 		}
 
 		/**

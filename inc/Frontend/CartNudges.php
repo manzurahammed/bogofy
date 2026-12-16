@@ -10,6 +10,7 @@ namespace Bogofy\Frontend;
 use Bogofy\Admin\Settings;
 use Bogofy\Cart\CartHandler;
 use Bogofy\Cart\DiscountApplier;
+use Bogofy\Cart\RuleStack;
 use Bogofy\Cart\Contracts\EligibilityCheckerInterface;
 use Bogofy\Cart\Contracts\FreeItemManagerInterface;
 use Bogofy\Models\Rule;
@@ -85,31 +86,52 @@ class CartNudges {
 			return array();
 		}
 
-		$rules = $this->repository->get_active_rules();
+		// The rules pricing puts in effect, in the order it applies them: a rule
+		// pricing vetoes, or an exclusive rule suppresses, must not be advertised.
+		$rules     = RuleStack::by_priority( $this->repository->get_active_rules() );
+		$stack     = ( new RuleStack( $this->eligibility_checker ) )->resolve( $cart, $rules );
+		$in_effect = array();
 
-		// Same order the pricing code uses, so overlap is judged the same way.
-		usort(
-			$rules,
-			static function ( $a, $b ) {
-				return (int) $a->priority <=> (int) $b->priority;
-			}
-		);
+		foreach ( $stack['in_effect'] as $entry ) {
+			$in_effect[ spl_object_id( $entry['rule'] ) ] = $entry['items'];
+		}
+
+		// An exclusive rule that grants something ends the stack; rules after it are suppressed.
+		$last       = end( $stack['in_effect'] );
+		$suppressor = $last && $last['rule']->exclusive && $this->eligibility_checker->calculate_free_quantity( $last['items'], $last['rule'] ) > 0
+			? $last['rule']
+			: null;
 
 		$messages = array();
 		$claimed  = array();
 
-		foreach ( $rules as $rule ) {
-			// Below the rule's minimums nothing is eligible yet, so nudge with the
-			// items it targets and say what the cart is still missing.
-			$below_minimums = ! $this->eligibility_checker->meets_cart_minimums( $cart, $rule );
-			$eligible_items = $below_minimums
-				? $this->eligibility_checker->get_qualifying_items( $cart, $rule )
-				: $this->eligibility_checker->get_eligible_items( $cart, $rule );
+		$suppressed = false;
 
-			// A rule pricing vetoes must not be advertised. Documented in
-			// CartHandler::is_rule_eligible().
-			if ( ! apply_filters( 'bogofy_rule_is_eligible', ! empty( $eligible_items ), $rule, $cart ) ) {
-				continue;
+		foreach ( $rules as $rule ) {
+			if ( $suppressed ) {
+				break;
+			}
+
+			$suppressed     = $rule === $suppressor;
+			$below_minimums = false;
+
+			if ( isset( $in_effect[ spl_object_id( $rule ) ] ) ) {
+				$eligible_items = $in_effect[ spl_object_id( $rule ) ];
+			} else {
+				// Not in effect: vetoed, or below the rule's minimums. Only the
+				// latter is worth a nudge, with the items it targets and
+				// what the cart is still missing.
+				if ( $this->eligibility_checker->meets_cart_minimums( $cart, $rule ) ) {
+					continue;
+				}
+
+				$below_minimums = true;
+				$eligible_items = $this->eligibility_checker->get_qualifying_items( $cart, $rule );
+
+				// Documented in CartHandler::is_rule_eligible().
+				if ( ! apply_filters( 'bogofy_rule_is_eligible', ! empty( $eligible_items ), $rule, $cart ) ) {
+					continue;
+				}
 			}
 
 			// A discounted line goes to the highest-priority rule only, so a lower

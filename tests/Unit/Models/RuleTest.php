@@ -452,6 +452,23 @@ class RuleTest extends TestCase {
 	}
 
 	/**
+	 * The exclusive flag round-trips through the database and the API.
+	 */
+	public function test_exclusive_flag_is_read_and_written() {
+		$this->assertFalse( ( new Rule() )->exclusive );
+		$this->assertFalse( Rule::from_db( array( 'title' => 'Legacy' ) )->exclusive );
+		$this->assertTrue( Rule::from_db( array( 'exclusive' => '1' ) )->exclusive );
+		$this->assertTrue( Rule::from_request( array( 'exclusive' => true ) )->exclusive );
+		$this->assertFalse( Rule::from_request( array( 'exclusive' => 'false' ) )->exclusive );
+
+		$rule            = new Rule();
+		$rule->exclusive = true;
+
+		$this->assertSame( 1, $rule->to_db_array()['exclusive'] );
+		$this->assertTrue( $rule->to_array()['exclusive'] );
+	}
+
+	/**
 	 * A discounted rule with the given discount.
 	 *
 	 * @param string $type  Discount type.
