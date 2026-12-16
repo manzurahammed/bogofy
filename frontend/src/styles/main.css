@@ -494,6 +494,59 @@
   margin-top: 5px;
 }
 
+/* ── Quantity tiers ── */
+.bogo-admin .bogo-tiers {
+  margin-top: 16px;
+}
+
+.bogo-admin .bogo-tiers__help {
+  font-size: 12px;
+  color: var(--muted);
+  margin: 0 0 10px;
+  line-height: 1.4;
+}
+
+.bogo-admin .bogo-tiers__row {
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.bogo-admin .bogo-tiers__label {
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+
+.bogo-admin .bogo-tiers__input {
+  width: 70px;
+  text-align: center;
+}
+
+.bogo-admin .bogo-tiers__remove,
+.bogo-admin .bogo-tiers__add {
+  background: none;
+  border: 0;
+  padding: 4px 6px;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.bogo-admin .bogo-tiers__remove {
+  font-size: 16px;
+  line-height: 1;
+  color: var(--muted);
+}
+
+.bogo-admin .bogo-tiers__remove:hover {
+  color: var(--danger-clr);
+}
+
+.bogo-admin .bogo-tiers__add {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--accent-ink);
+  padding-left: 0;
+}
+
 /* ── Status badges ── */
 .bogo-admin .bogo-status {
   display: inline-flex;

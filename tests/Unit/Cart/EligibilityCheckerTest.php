@@ -276,5 +276,169 @@ namespace Bogofy\Tests\Unit\Cart {
 
 			$this->assertArrayHasKey( 'a', $checker->get_eligible_items( $cart, $rule ) );
 		}
+
+		/**
+		 * A "buy 2 get 1" rule on all products with the given conditions.
+		 *
+		 * @param array $conditions Condition overrides.
+		 *
+		 * @return Rule
+		 */
+		private function buy_two_rule( array $conditions = array() ) {
+			$rule               = $this->rule( $conditions );
+			$rule->buy_quantity = 2;
+
+			return $rule;
+		}
+
+		/**
+		 * What the checker projects for a cart below the rule's minimums.
+		 *
+		 * @param Rule     $rule Rule object.
+		 * @param \WC_Cart $cart Cart object.
+		 *
+		 * @return array|null
+		 */
+		private function minimum_unlock( Rule $rule, $cart ) {
+			$checker = new EligibilityChecker();
+
+			return $checker->get_minimum_unlock( $cart, $checker->get_qualifying_items( $cart, $rule ), $rule );
+		}
+
+		/**
+		 * Qualifying items ignore the minimums but still skip exclusions and gifts.
+		 */
+		public function test_qualifying_items_ignore_minimums() {
+			$checker = new EligibilityChecker();
+			$rule    = $this->rule(
+				array(
+					'min_subtotal'         => 500,
+					'excluded_product_ids' => array( 20 ),
+				)
+			);
+
+			$gift                                 = $this->line( 12, 1, 5 );
+			$gift[ CartHandler::BOGO_ITEM_KEY ]   = true;
+			$gift[ CartHandler::BOGO_RULE_KEY ]   = 1;
+			$cart                                 = new \WC_Cart(
+				array(
+					'a' => $this->line( 10, 1, 5 ),
+					'x' => $this->line( 20, 1, 5 ),
+					'g' => $gift,
+				)
+			);
+
+			$this->assertSame( array(), $checker->get_eligible_items( $cart, $rule ) );
+			$this->assertSame( array( 'a' ), array_keys( $checker->get_qualifying_items( $cart, $rule ) ) );
+		}
+
+		/**
+		 * Quantity met, subtotal short: only the spend is left.
+		 */
+		public function test_minimum_unlock_subtotal_short_only() {
+			$cart = new \WC_Cart( array( 'a' => $this->line( 10, 2, 15 ) ) );
+
+			$this->assertSame(
+				array(
+					'remaining' => 0,
+					'spend'     => 20.0,
+					'free_qty'  => 1,
+				),
+				$this->minimum_unlock( $this->buy_two_rule( array( 'min_subtotal' => 50 ) ), $cart )
+			);
+		}
+
+		/**
+		 * Item count short: the items still needed, and what they earn.
+		 */
+		public function test_minimum_unlock_items_short_only() {
+			$cart = new \WC_Cart( array( 'a' => $this->line( 10, 2, 15 ) ) );
+
+			$this->assertSame(
+				array(
+					'remaining' => 2,
+					'spend'     => 0.0,
+					'free_qty'  => 2,
+				),
+				$this->minimum_unlock( $this->buy_two_rule( array( 'min_items' => 4 ) ), $cart )
+			);
+		}
+
+		/**
+		 * Quantity and subtotal both short: the items needed count toward the spend.
+		 */
+		public function test_minimum_unlock_quantity_and_subtotal_short() {
+			$cart = new \WC_Cart( array( 'a' => $this->line( 10, 1, 15 ) ) );
+
+			$this->assertSame(
+				array(
+					'remaining' => 1,
+					'spend'     => 20.0,
+					'free_qty'  => 1,
+				),
+				$this->minimum_unlock( $this->buy_two_rule( array( 'min_subtotal' => 50 ) ), $cart )
+			);
+		}
+
+		/**
+		 * When the items needed also cover the subtotal, nothing more is to spend.
+		 */
+		public function test_minimum_unlock_items_cover_the_subtotal() {
+			$cart = new \WC_Cart( array( 'a' => $this->line( 10, 1, 30 ) ) );
+
+			$this->assertSame(
+				array(
+					'remaining' => 1,
+					'spend'     => 0.0,
+					'free_qty'  => 1,
+				),
+				$this->minimum_unlock( $this->buy_two_rule( array( 'min_subtotal' => 50 ) ), $cart )
+			);
+		}
+
+		/**
+		 * Excluded lines count neither toward the subtotal nor as the item to add.
+		 */
+		public function test_minimum_unlock_skips_excluded_lines() {
+			$rule = $this->buy_two_rule(
+				array(
+					'min_subtotal'         => 50,
+					'excluded_product_ids' => array( 20 ),
+				)
+			);
+			$cart = new \WC_Cart(
+				array(
+					'a' => $this->line( 10, 2, 15 ),
+					'x' => $this->line( 20, 1, 100 ),
+				)
+			);
+
+			$this->assertSame( 20.0, $this->minimum_unlock( $rule, $cart )['spend'] );
+		}
+
+		/**
+		 * The spend is rounded to the store's decimals, as the minimum check is.
+		 */
+		public function test_minimum_unlock_spend_is_rounded() {
+			$rule = $this->buy_two_rule( array( 'min_subtotal' => 1.00 ) );
+			$cart = new \WC_Cart( array( 'a' => $this->line( 10, 3, 0.30 ) ) );
+
+			$this->assertSame( 0.1, $this->minimum_unlock( $rule, $cart )['spend'] );
+		}
+
+		/**
+		 * Nothing to project once the minimums are met or nothing qualifies.
+		 */
+		public function test_minimum_unlock_null_when_met_or_nothing_qualifies() {
+			$rule = $this->buy_two_rule(
+				array(
+					'min_subtotal'         => 50,
+					'excluded_product_ids' => array( 20 ),
+				)
+			);
+
+			$this->assertNull( $this->minimum_unlock( $rule, new \WC_Cart( array( 'a' => $this->line( 10, 1, 60 ) ) ) ) );
+			$this->assertNull( $this->minimum_unlock( $rule, new \WC_Cart( array( 'x' => $this->line( 20, 1, 5 ) ) ) ) );
+		}
 	}
 }
