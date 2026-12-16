@@ -4,7 +4,7 @@ Tags: woocommerce, bogo, buy one get one, free gift, discount
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.2.0
+Stable tag: 2.3.0
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -129,9 +129,19 @@ Yes. Since 2.2.0 Bogofy provides these hooks:
 
 When Bogofy only changes the quantity of a gift line already in the cart, neither action fires.
 
+Since 2.3.0:
+
+* `bogofy_rule_saved` (action) — `( int $rule_id, Rule $rule )`. Fires after a rule is created or updated.
+* `bogofy_rule_deleted` (action) — `( int $rule_id )`. Fires after a rule is deleted.
+* `bogofy_schedule_email_recipients` (filter) — `( string|string[] $to )`. Who gets the email when scheduled rules start or end. Defaults to the site admin email.
+
 Example: only apply rule 12 to logged-in customers.
 
 `add_filter( 'bogofy_rule_is_eligible', function ( $eligible, $rule ) { return 12 === (int) $rule->id ? $eligible && is_user_logged_in() : $eligible; }, 10, 2 );`
+
+= How do I list current offers on a page? =
+
+Add the "Bogofy Offers" block, or the `[bogofy_offers]` shortcode. `[bogofy_offers limit="3" products="no"]` shows at most three offers, without their product names.
 
 == Screenshots ==
 
@@ -142,6 +152,30 @@ Example: only apply rule 12 to logged-in customers.
 5. Settings screen for labels and display options.
 
 == Changelog ==
+
+= 2.3.0 =
+* New: "Spend X, get a gift" rules give a free gift once the cart subtotal reaches an amount.
+* New: mix & match rules. Buy any N from a set of products and the cheapest is free or discounted.
+* New: quantity tiers in one rule, such as buy 2 get 1, buy 4 get 3. The highest tier reached applies.
+* New: a fixed-amount discount, such as 5.00 off each item, for discounted rules.
+* New: usage limits per rule, in total and per customer. A rule stops applying once it is used up.
+* New: exclusive rules. When an exclusive rule applies, lower-priority rules don't.
+* New: cart nudges towards a rule's minimum subtotal or item count, such as "Spend 10.00 more to get 1 free!".
+* New: "Test a cart" in the admin shows which rules apply to a sample cart and what it would cost, using the real rule engine.
+* New: import and export rules as JSON. Imported rules start inactive.
+* New: a "Bogofy Offers" block and a `[bogofy_offers]` shortcode list the offers running now.
+* New: an optional countdown on the product page for offers that end soon. Turn it on in Settings.
+* New: a Calendar screen shows when scheduled rules start and end, with optional emails when they do.
+* New: the dashboard charts orders and revenue by day over 7, 30 or 90 days, with the top rules.
+* New: order emails, My Account orders and the admin order screen show which items were Bogofy gifts.
+* New: rule messages can be translated with WPML or Polylang.
+* Improved: the dashboard and the rules list's Live filter only count rules that apply right now, not ones past their end date or usage limit.
+* Fixed: the Cart block gift picker is hidden when gift details are turned off in Settings.
+* Fixed: switching a gift between variations that share stock works when one unit is left.
+* Fixed: cart nudges no longer promise more free items than the store can supply.
+* Developer: new hooks `bogofy_rule_saved`, `bogofy_rule_deleted` and `bogofy_schedule_email_recipients`. See the FAQ.
+* Developer: `EligibilityCheckerInterface` gains `get_qualifying_items()` and `get_minimum_unlock()`. `FreeItemManagerInterface` gains `supplyable()`. Third-party implementations must add them.
+* Database: rules gain `exclusive`, `usage_limit`, `usage_limit_per_customer` and `tiers` columns, and a new `bogo_rule_stats` table keeps daily stats. Both are added automatically on update. Existing rules work as before, and daily stats start from the update.
 
 = 2.2.0 =
 * New: customers choose their free gift when a rule offers more than one. The first gift is added by default, and the choice is shown in the classic cart, the Cart block and the order.
@@ -214,6 +248,9 @@ Example: only apply rule 12 to logged-in customers.
 * HPOS and Cart/Checkout Blocks compatibility.
 
 == Upgrade Notice ==
+
+= 2.3.0 =
+Adds Spend X get a gift, mix & match, quantity tiers, fixed discounts, usage limits, exclusive rules, a cart tester, rule import and export, an offers block, countdowns, a schedule calendar and daily performance charts.
 
 = 2.2.0 =
 Adds a free-gift chooser, "add N more" cart nudges, minimum-spend and exclusion conditions on rules, and a Duplicate action for rules.

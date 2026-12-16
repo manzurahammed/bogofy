@@ -4,7 +4,7 @@ import { SearchIcon } from "../../Icons";
 
 const statusTabs = [
 	{ value: "", label: __( "All", "bogofy" ) },
-	{ value: "active", label: __( "Live", "bogofy" ) },
+	{ value: "live", label: __( "Live", "bogofy" ) },
 	{ value: "inactive", label: __( "Inactive", "bogofy" ) },
 ];
 

@@ -6,6 +6,7 @@ import {
   useDuplicateRule,
   useUpdateRuleStatus,
 } from "../../../hooks/useRules";
+import { isRuleLive } from "@/utils/ruleStatus";
 import { useNotification } from "../../../hooks/useNotification";
 
 const PER_PAGE = 20;
@@ -89,7 +90,7 @@ export function useRulesManager() {
   );
 
   const liveCount = useMemo(
-    () => rules?.filter((r) => r.status === "active").length ?? 0,
+    () => rules?.filter((r) => isRuleLive(r)).length ?? 0,
     [rules],
   );
 

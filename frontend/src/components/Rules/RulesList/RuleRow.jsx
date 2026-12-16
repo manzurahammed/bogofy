@@ -1,11 +1,15 @@
 import React, { memo } from "react";
 import { __, sprintf } from "@wordpress/i18n";
+import { rewardLabel, triggerLabel } from "@/utils/discount";
+import { isLimitReached, isRuleLive, parseDate } from "@/utils/ruleStatus";
 import { GiftIcon, EditIcon, CopyIcon, TrashIcon } from "../../Icons";
 
 const ruleTypeLabels = {
   buy_x_get_x: __("Buy X Get X Free", "bogofy"),
   buy_x_get_y: __("Buy X Get Y Free", "bogofy"),
   buy_cat_get_free: __("Category Bogofy", "bogofy"),
+  buy_mix_match: __("Mix & Match", "bogofy"),
+  spend_get_gift: __("Spend & Get", "bogofy"),
   buy_x_get_x_discounted: __("Buy X Get X Discounted", "bogofy"),
 };
 
@@ -23,18 +27,6 @@ const formatRevenue = (amount) => {
 };
 
 /**
- * Parse a MySQL / datetime-local string into a Date (or null when invalid).
- *
- * @param {string} value Raw date string.
- * @returns {Date|null}
- */
-const parseDate = (value) => {
-  if (!value) return null;
-  const date = new Date(String(value).replace(" ", "T"));
-  return Number.isNaN(date.getTime()) ? null : date;
-};
-
-/**
  * Format a date as "Apr 12" (or "Jun 1, 2026" when the year is shown).
  *
  * @param {Date} date Date to format.
@@ -49,6 +41,25 @@ const formatDate = (date, withYear) =>
   });
 
 /**
+ * The Orders column: "12 / 100 used" when the rule has a total limit.
+ *
+ * @param {Object} rule Rule object.
+ * @returns {string|number}
+ */
+const ordersValue = (rule) => {
+  if (rule.usage_limit != null) {
+    // translators: 1: completed orders, 2: total usage limit
+    return sprintf(
+      __("%1$d / %2$d used", "bogofy"),
+      rule.orders_count,
+      rule.usage_limit,
+    );
+  }
+
+  return rule.orders_count > 0 ? rule.orders_count : "—";
+};
+
+/**
  * Derive the status pill and the schedule meta line for a rule.
  *
  * @param {Object} rule Rule object.
@@ -59,24 +70,29 @@ const getRuleState = (rule) => {
   const start = parseDate(rule.start_date);
   const end = parseDate(rule.end_date);
   const isActive = rule.status === "active";
-  const isScheduled = isActive && start && start > now;
-  const isEnded = isActive && end && end < now;
+  // Live comes from the store's clock; the dates below only pick the note.
+  const isLive = isRuleLive(rule, now);
+  const isScheduled = isActive && !isLive && start && start > now;
+  const isEnded = isActive && !isLive && end && end < now;
+  const isUsedUp = isActive && isLimitReached(rule);
   const showYear = (date) => date.getFullYear() !== now.getFullYear();
 
   let statusClass = "bogo-status--inactive";
   let statusLabel = __("Inactive", "bogofy");
-  if (isScheduled) {
-    statusClass = "bogo-status--scheduled";
-    statusLabel = __("Scheduled", "bogofy");
-  } else if (isActive && !isEnded) {
+  if (isLive) {
     statusClass = "bogo-status--live";
     statusLabel = __("Live", "bogofy");
+  } else if (isScheduled) {
+    statusClass = "bogo-status--scheduled";
+    statusLabel = __("Scheduled", "bogofy");
   }
 
   let meta = null;
   if (isScheduled) {
     // translators: %s: start date, e.g. "Jun 1, 2026"
     meta = sprintf(__("Starts %s", "bogofy"), formatDate(start, true));
+  } else if (isUsedUp) {
+    meta = __("Usage limit reached", "bogofy");
   } else if (isEnded) {
     // translators: %s: end date, e.g. "Apr 30"
     meta = sprintf(__("Ended %s", "bogofy"), formatDate(end, showYear(end)));
@@ -115,13 +131,34 @@ function StatColumn({ label, value }) {
   );
 }
 
-function RuleRow({ rule, onEdit, onDuplicate, onDelete, onToggle }) {
+function RuleRow({
+  rule,
+  onEdit,
+  onDuplicate,
+  onDelete,
+  onToggle,
+  selected = false,
+  onSelect,
+}) {
   const { statusClass, statusLabel, meta, isActive } = getRuleState(rule);
 
   return (
     <div className="bogo-rule">
       <div className="bogo-col">
         <div className="bogo-row" style={{ gap: 8 }}>
+          {onSelect && (
+            <input
+              type="checkbox"
+              className="bogo-rule__select"
+              checked={selected}
+              onChange={() => onSelect(rule.id)}
+              aria-label={sprintf(
+                /* translators: %s: rule title */
+                __("Select %s", "bogofy"),
+                rule.title,
+              )}
+            />
+          )}
           <span className="bogo-rule__name">{rule.title}</span>
           <span
             style={{
@@ -136,25 +173,11 @@ function RuleRow({ rule, onEdit, onDuplicate, onDelete, onToggle }) {
           </span>
         </div>
         <div className="bogo-flow">
-          <span className="bogo-flow__node">
-            {rule.apply_to === "specific_products"
-              ? sprintf(__("Buy %d items", "bogofy"), rule.buy_quantity)
-              : sprintf(
-                  __("Buy %d from category", "bogofy"),
-                  rule.buy_quantity,
-                )}
-          </span>
+          <span className="bogo-flow__node">{triggerLabel(rule)}</span>
           <span className="bogo-flow__arrow">→</span>
           <span className="bogo-flow__node bogo-flow__node--get">
             <GiftIcon size={12} />
-            {rule.discount_type === "free"
-              ? sprintf(__("Get %d free", "bogofy"), rule.free_quantity)
-              : /* translators: 1: quantity, 2: discount percentage */
-                sprintf(
-                  __("Get %1$d at %2$s%% off", "bogofy"),
-                  rule.free_quantity,
-                  rule.discount_value,
-                )}
+            {rewardLabel(rule)}
           </span>
           {meta && (
             <>
@@ -164,10 +187,7 @@ function RuleRow({ rule, onEdit, onDuplicate, onDelete, onToggle }) {
           )}
         </div>
       </div>
-      <StatColumn
-        label={__("Orders", "bogofy")}
-        value={rule.orders_count > 0 ? rule.orders_count : "—"}
-      />
+      <StatColumn label={__("Orders", "bogofy")} value={ordersValue(rule)} />
       <StatColumn
         label={__("Revenue", "bogofy")}
         value={rule.orders_count > 0 ? formatRevenue(rule.revenue) : "—"}

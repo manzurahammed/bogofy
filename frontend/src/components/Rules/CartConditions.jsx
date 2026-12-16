@@ -85,32 +85,19 @@ export function CartConditions({
   selectedExcludedCategories,
   setSelectedExcludedCategories,
   errors = {},
+  showMinSubtotal = true,
 }) {
   const setCondition = (key, value) =>
     onChange({ ...conditions, [key]: value });
 
   return (
     <div className="bogo-cart-conditions">
-      <div className="bogo-row" style={{ gap: 10, marginTop: 16 }}>
-        <label className="bogo-form-label" style={{ margin: 0 }}>
-          {__("Minimum subtotal", "bogofy")}
-        </label>
-        <input
-          type="number"
-          className="bogo-form-input"
-          style={{ width: 90, textAlign: "center" }}
-          min="0"
-          step="0.01"
-          placeholder="0"
+      {showMinSubtotal && (
+        <MinSubtotalField
           value={conditions.min_subtotal}
-          onChange={(e) => setCondition("min_subtotal", e.target.value)}
+          onChange={(value) => setCondition("min_subtotal", value)}
+          error={errors.min_subtotal}
         />
-        <span style={{ color: "var(--muted)", fontSize: 12 }}>
-          {__("before BOGO discounts · blank = none", "bogofy")}
-        </span>
-      </div>
-      {errors.min_subtotal && (
-        <div className="bogo-form-error">{errors.min_subtotal}</div>
       )}
 
       <div className="bogo-row" style={{ gap: 10, marginTop: 14 }}>
@@ -191,6 +178,47 @@ CartConditions.propTypes = {
   selectedExcludedCategories: PropTypes.array.isRequired,
   setSelectedExcludedCategories: PropTypes.func.isRequired,
   errors: PropTypes.object,
+  showMinSubtotal: PropTypes.bool,
+};
+
+/**
+ * The minimum subtotal input. Hidden for spend offers, whose threshold it is.
+ *
+ * @param {Object}          props
+ * @param {string|number}   props.value    Current value.
+ * @param {Function}        props.onChange Called with the new value.
+ * @param {string}          [props.error]  Validation error.
+ */
+function MinSubtotalField({ value, onChange, error }) {
+  return (
+    <>
+      <div className="bogo-row" style={{ gap: 10, marginTop: 16 }}>
+        <label className="bogo-form-label" style={{ margin: 0 }}>
+          {__("Minimum subtotal", "bogofy")}
+        </label>
+        <input
+          type="number"
+          className="bogo-form-input"
+          style={{ width: 90, textAlign: "center" }}
+          min="0"
+          step="0.01"
+          placeholder="0"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+        />
+        <span style={{ color: "var(--muted)", fontSize: 12 }}>
+          {__("before BOGO discounts · blank = none", "bogofy")}
+        </span>
+      </div>
+      {error && <div className="bogo-form-error">{error}</div>}
+    </>
+  );
+}
+
+MinSubtotalField.propTypes = {
+  value: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  onChange: PropTypes.func.isRequired,
+  error: PropTypes.string,
 };
 
 export default CartConditions;

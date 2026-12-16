@@ -5,6 +5,8 @@ import CreateRulePage from "./pages/CreateRulePage";
 import EditRulePage from "./pages/EditRulePage";
 import SettingsPage from "./pages/SettingsPage";
 import HelpPage from "./pages/HelpPage";
+import CartTestPage from "./pages/CartTestPage";
+import CalendarPage from "./pages/CalendarPage";
 import { NotificationProvider } from "./hooks/useNotification";
 
 function App() {
@@ -19,7 +21,7 @@ function App() {
     }
 
     if (action === "edit" && ruleId) {
-      return <EditRulePage ruleId={parseInt(ruleId, 10)} />;
+      return <EditRulePage ruleId={Number.parseInt(ruleId, 10)} />;
     }
 
     switch (tab) {
@@ -27,6 +29,10 @@ function App() {
         return <RulesPage />;
       case "settings":
         return <SettingsPage />;
+      case "cart-test":
+        return <CartTestPage />;
+      case "calendar":
+        return <CalendarPage />;
       case "help":
         return <HelpPage />;
       case "dashboard":

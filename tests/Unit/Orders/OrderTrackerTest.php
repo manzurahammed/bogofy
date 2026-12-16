@@ -28,62 +28,14 @@ namespace {
 		}
 	}
 
-	if ( ! class_exists( 'Bogo_Test_Order_Item' ) ) {
-		class Bogo_Test_Order_Item {
-			public $meta = array();
-			private $quantity;
-
-			public function __construct( $quantity = 1 ) {
-				$this->quantity = $quantity;
-			}
-
-			public function add_meta_data( $key, $value, $unique = false ) {
-				$this->meta[ $key ] = $value;
-			}
-
-			public function get_meta( $key ) {
-				return isset( $this->meta[ $key ] ) ? $this->meta[ $key ] : '';
-			}
-
-			public function get_quantity() {
-				return $this->quantity;
-			}
-		}
-	}
-
-	if ( ! class_exists( 'WC_Order' ) ) {
-		class WC_Order {
-			public $items = array();
-			public $meta  = array();
-			public $saves = 0;
-
-			public function get_items() {
-				return $this->items;
-			}
-
-			public function get_meta( $key ) {
-				return isset( $this->meta[ $key ] ) ? $this->meta[ $key ] : '';
-			}
-
-			public function update_meta_data( $key, $value ) {
-				$this->meta[ $key ] = $value;
-			}
-
-			public function delete_meta_data( $key ) {
-				unset( $this->meta[ $key ] );
-			}
-
-			public function save() {
-				++$this->saves;
-			}
-		}
-	}
+	require_once __DIR__ . '/order-stubs.php';
 }
 
 namespace Bogofy\Tests\Unit\Orders {
 
 	use Bogofy\Cart\CartHandler;
 	use Bogofy\Models\RuleRepository;
+	use Bogofy\Models\RuleStatsRepository;
 	use Bogofy\Orders\OrderTracker;
 	use PHPUnit\Framework\TestCase;
 
@@ -100,6 +52,22 @@ namespace Bogofy\Tests\Unit\Orders {
 
 		public function remove_order_stats( $rule_id, $revenue ) {
 			$this->removed[] = array( (int) $rule_id, (float) $revenue );
+		}
+	}
+
+	/**
+	 * Daily stats double that records the calls.
+	 */
+	class FakeDaily extends \Bogofy\Models\RuleStatsRepository {
+		public $added   = array();
+		public $removed = array();
+
+		public function add( $rule_id, $date, $revenue ) {
+			$this->added[] = array( (int) $rule_id, $date, (float) $revenue );
+		}
+
+		public function remove( $rule_id, $date, $revenue ) {
+			$this->removed[] = array( (int) $rule_id, $date, (float) $revenue );
 		}
 	}
 
@@ -179,6 +147,26 @@ namespace Bogofy\Tests\Unit\Orders {
 		}
 
 		/**
+		 * persist_line_meta flags gift lines, not discounted paid lines.
+		 */
+		public function test_persist_line_meta_flags_gift_lines() {
+			$gift       = new \Bogo_Test_Order_Item( 1 );
+			$discounted = new \Bogo_Test_Order_Item( 2 );
+			$values     = array(
+				CartHandler::BOGO_RULE_KEY => 4,
+				'data'                     => new \Bogo_Test_Product( 25.0 ),
+				'quantity'                 => 1,
+			);
+			$tracker    = new OrderTracker( new FakeRepo() );
+
+			$tracker->persist_line_meta( $gift, 'key', $values + array( CartHandler::BOGO_ITEM_KEY => true ) );
+			$tracker->persist_line_meta( $discounted, 'key', $values );
+
+			$this->assertSame( 1, $gift->get_meta( OrderTracker::GIFT_ITEM_META ) );
+			$this->assertSame( '', $discounted->get_meta( OrderTracker::GIFT_ITEM_META ) );
+		}
+
+		/**
 		 * persist_line_meta leaves non-BOGO line items untouched.
 		 */
 		public function test_persist_line_meta_ignores_non_bogo_item() {
@@ -251,12 +239,14 @@ namespace Bogofy\Tests\Unit\Orders {
 			$repo    = new FakeRepo();
 			$tracker = new OrderTracker( $repo );
 
+			\Brain\Monkey\Functions\when( 'current_time' )->justReturn( '2026-12-11' );
+
 			$tracker->on_status_changed( 1, 'processing', 'completed', $order );
 
 			$this->assertCount( 2, $repo->added );
 			$this->assertContains( array( 4, 50.0 ), $repo->added );
 			$this->assertContains( array( 7, 10.0 ), $repo->added );
-			$this->assertSame( 1, $order->get_meta( OrderTracker::RECORDED_META ) );
+			$this->assertSame( '2026-12-11', $order->get_meta( OrderTracker::RECORDED_META ) );
 		}
 
 		/**
@@ -302,6 +292,112 @@ namespace Bogofy\Tests\Unit\Orders {
 			$tracker->on_status_changed( 1, 'completed', 'cancelled', $order );
 
 			$this->assertCount( 0, $repo->removed );
+		}
+
+		/**
+		 * Completing an order also adds each rule's revenue to today's daily row.
+		 */
+		public function test_records_daily_stats_on_completed() {
+			$order        = new \WC_Order();
+			$order->items = array(
+				$this->stamped_item( 4, 25.0, 2 ),
+				$this->stamped_item( 7, 10.0, 1 ),
+			);
+			$daily = new FakeDaily();
+			\Brain\Monkey\Functions\when( 'current_time' )->justReturn( '2026-12-11' );
+
+			( new OrderTracker( new FakeRepo(), $daily ) )->on_status_changed( 1, 'processing', 'completed', $order );
+
+			$this->assertSame(
+				array(
+					array( 4, '2026-12-11', 50.0 ),
+					array( 7, '2026-12-11', 10.0 ),
+					// The order once in the all-rules row, though it used two rules.
+					array( RuleStatsRepository::ALL_RULES, '2026-12-11', 60.0 ),
+				),
+				$daily->added
+			);
+		}
+
+		/**
+		 * A rollback comes off the day the order was recorded on, not today.
+		 */
+		public function test_daily_rollback_uses_the_recorded_day() {
+			$order        = new \WC_Order();
+			$order->items = array( $this->stamped_item( 4, 25.0, 2 ) );
+			$order->meta[ OrderTracker::RECORDED_META ] = '2026-12-01';
+			$daily = new FakeDaily();
+			\Brain\Monkey\Functions\when( 'current_time' )->justReturn( '2026-12-11' );
+
+			( new OrderTracker( new FakeRepo(), $daily ) )->on_status_changed( 1, 'completed', 'refunded', $order );
+
+			$this->assertSame(
+				array(
+					array( 4, '2026-12-01', 50.0 ),
+					array( RuleStatsRepository::ALL_RULES, '2026-12-01', 50.0 ),
+				),
+				$daily->removed
+			);
+		}
+
+		/**
+		 * The dashboard's order count is the number of orders carrying the recorded marker.
+		 */
+		public function test_counts_each_recorded_order_once() {
+			\Brain\Monkey\Functions\expect( 'wc_get_orders' )
+				->once()
+				->with(
+					\Mockery::on(
+						static function ( $args ) {
+							return true === $args['paginate'] && OrderTracker::RECORDED_META === $args['meta_query'][0]['key'];
+						}
+					)
+				)
+				->andReturn( (object) array( 'total' => 3 ) );
+
+			$this->assertSame( 3, OrderTracker::count_recorded_orders() );
+		}
+
+		/**
+		 * An order recorded before daily stats (meta `1`, no dates) only rolls back the totals.
+		 */
+		public function test_legacy_rollback_without_a_date_skips_daily() {
+			$order        = new \WC_Order();
+			$order->items = array( $this->stamped_item( 4, 25.0, 2 ) );
+			$order->meta[ OrderTracker::RECORDED_META ] = 1;
+			$repo  = new FakeRepo();
+			$daily = new FakeDaily();
+
+			( new OrderTracker( $repo, $daily ) )->on_status_changed( 1, 'completed', 'refunded', $order );
+
+			$this->assertSame( array( array( 4, 50.0 ) ), $repo->removed );
+			$this->assertSame( array(), $daily->removed );
+		}
+
+		/**
+		 * A legacy order with a completion date still skips daily stats: it was
+		 * never added to that day, so subtracting would eat other orders' stats.
+		 */
+		public function test_legacy_rollback_with_a_date_skips_daily() {
+			$order        = new class() extends \WC_Order {
+				/**
+				 * Completed today, before the update.
+				 *
+				 * @return \WC_DateTime
+				 */
+				public function get_date_completed() {
+					return new \WC_DateTime( '2026-12-16 08:00:00' );
+				}
+			};
+			$order->items = array( $this->stamped_item( 4, 25.0, 2 ) );
+			$order->meta[ OrderTracker::RECORDED_META ] = 1;
+			$repo  = new FakeRepo();
+			$daily = new FakeDaily();
+
+			( new OrderTracker( $repo, $daily ) )->on_status_changed( 1, 'completed', 'refunded', $order );
+
+			$this->assertSame( array( array( 4, 50.0 ) ), $repo->removed );
+			$this->assertSame( array(), $daily->removed );
 		}
 	}
 }

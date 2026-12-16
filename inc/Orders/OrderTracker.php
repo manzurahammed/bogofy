@@ -9,6 +9,7 @@ namespace Bogofy\Orders;
 
 use Bogofy\Cart\CartHandler;
 use Bogofy\Models\RuleRepository;
+use Bogofy\Models\RuleStatsRepository;
 
 /**
  * Class OrderTracker
@@ -39,7 +40,18 @@ class OrderTracker {
 	const GIFT_CHOICE_ITEM_META = CartHandler::BOGO_GIFT_CHOICE_KEY;
 
 	/**
-	 * Order meta flag marking that stats have been recorded for the order.
+	 * Order-item meta flag marking a free gift line, as opposed to a discounted paid line.
+	 *
+	 * @since 2.3.0
+	 *
+	 * @var string
+	 */
+	const GIFT_ITEM_META = '_bogo_gift';
+
+	/**
+	 * Order meta marking that stats have been recorded for the order: the
+	 * store-local day (Y-m-d) they were added to, or `1` for orders recorded
+	 * before daily stats existed.
 	 *
 	 * @var string
 	 */
@@ -53,16 +65,25 @@ class OrderTracker {
 	private $rules;
 
 	/**
+	 * Daily per-rule stats; none are kept without it.
+	 *
+	 * @var RuleStatsRepository|null
+	 */
+	private $daily;
+
+	/**
 	 * Constructor.
 	 *
-	 * @param RuleRepository $rules Rule repository.
+	 * @param RuleRepository           $rules Rule repository.
+	 * @param RuleStatsRepository|null $daily Daily per-rule stats.
 	 */
-	public function __construct( RuleRepository $rules ) {
+	public function __construct( RuleRepository $rules, ?RuleStatsRepository $daily = null ) {
 		$this->rules = $rules;
+		$this->daily = $daily;
 	}
 
 	/**
-	 * Stamp the owning rule, base price and chosen gift onto a BOGO order line item.
+	 * Stamp the owning rule, base price, gift flag and chosen gift onto a BOGO order line item.
 	 *
 	 * @param \WC_Order_Item_Product $item          Order line item.
 	 * @param string                 $cart_item_key Cart item key.
@@ -83,6 +104,10 @@ class OrderTracker {
 
 		$item->add_meta_data( self::RULE_ITEM_META, (int) $values[ CartHandler::BOGO_RULE_KEY ], true );
 		$item->add_meta_data( self::BASE_ITEM_META, $base_price, true );
+
+		if ( CartHandler::is_bogo_item( $values ) ) {
+			$item->add_meta_data( self::GIFT_ITEM_META, 1, true );
+		}
 
 		if ( ! empty( $values[ CartHandler::BOGO_GIFT_CHOICE_KEY ] ) ) {
 			$item->add_meta_data( self::GIFT_CHOICE_ITEM_META, (int) $values[ CartHandler::BOGO_GIFT_CHOICE_KEY ], true );
@@ -140,6 +165,35 @@ class OrderTracker {
 	}
 
 	/**
+	 * Number of orders whose Bogofy stats are recorded, each counted once.
+	 *
+	 * The per-rule counters count an order once per rule it used; this counts
+	 * the order itself. The marker is removed when an order is rolled back.
+	 *
+	 * @since 2.3.0
+	 *
+	 * @return int
+	 */
+	public static function count_recorded_orders() {
+		$result = wc_get_orders(
+			array(
+				'limit'      => 1,
+				'paginate'   => true,
+				'return'     => 'ids',
+				'status'     => 'any',
+				'meta_query' => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
+					array(
+						'key'     => self::RECORDED_META,
+						'compare' => 'EXISTS',
+					),
+				),
+			)
+		);
+
+		return is_object( $result ) ? (int) $result->total : 0;
+	}
+
+	/**
 	 * Fold an order's per-rule base-price revenue into each rule's running totals.
 	 *
 	 * @param \WC_Order $order Order object.
@@ -161,11 +215,24 @@ class OrderTracker {
 			return;
 		}
 
+		// The store-local day the order counts towards; kept in the guard meta so
+		// a later rollback comes off the same day.
+		$day = current_time( 'Y-m-d' );
+
 		foreach ( $revenue as $rule_id => $amount ) {
 			$this->rules->add_order_stats( (int) $rule_id, (float) $amount );
+
+			if ( $this->daily ) {
+				$this->daily->add( (int) $rule_id, $day, (float) $amount );
+			}
 		}
 
-		$order->update_meta_data( self::RECORDED_META, 1 );
+		// The order once in the day's all-rules total, however many rules it used.
+		if ( $this->daily ) {
+			$this->daily->add( RuleStatsRepository::ALL_RULES, $day, (float) array_sum( $revenue ) );
+		}
+
+		$order->update_meta_data( self::RECORDED_META, $day );
 		$order->save();
 	}
 
@@ -186,11 +253,39 @@ class OrderTracker {
 			return;
 		}
 
-		foreach ( $this->revenue_by_rule( $order ) as $rule_id => $amount ) {
+		$day = $this->recorded_day( $order );
+
+		$revenue = $this->revenue_by_rule( $order );
+
+		foreach ( $revenue as $rule_id => $amount ) {
 			$this->rules->remove_order_stats( (int) $rule_id, (float) $amount );
+
+			if ( $this->daily && $day ) {
+				$this->daily->remove( (int) $rule_id, $day, (float) $amount );
+			}
+		}
+
+		if ( $this->daily && $day && $revenue ) {
+			$this->daily->remove( RuleStatsRepository::ALL_RULES, $day, (float) array_sum( $revenue ) );
 		}
 
 		$order->delete_meta_data( self::RECORDED_META );
 		$order->save();
+	}
+
+	/**
+	 * The store-local day an order's stats were added to.
+	 *
+	 * Orders recorded before daily stats stored `1` in the guard meta. They were
+	 * never added to a day, so they have none and roll back only their totals.
+	 *
+	 * @param \WC_Order $order Order object.
+	 *
+	 * @return string|null Y-m-d, or null when the order has no daily stats.
+	 */
+	private function recorded_day( $order ) {
+		$recorded = (string) $order->get_meta( self::RECORDED_META );
+
+		return preg_match( '/^\d{4}-\d{2}-\d{2}$/', $recorded ) ? $recorded : null;
 	}
 }

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-if [ $# -lt 3 ]; then
+if [[ $# -lt 3 ]]; then
     echo "usage: $0 <db-name> <db-user> <db-pass> [db-host] [wp-version] [skip-database-creation]"
     exit 1
 fi
@@ -18,9 +18,9 @@ WP_TESTS_DIR=${WP_TESTS_DIR-$TMPDIR/wordpress-tests-lib}
 WP_CORE_DIR=${WP_CORE_DIR-$TMPDIR/wordpress}
 
 download() {
-    if [ $(which curl) ]; then
+    if [[ $(which curl) ]]; then
         curl -s "$1" > "$2";
-    elif [ $(which wget) ]; then
+    elif [[ $(which wget) ]]; then
         wget -nv -O "$2" "$1"
     fi
 }
@@ -41,7 +41,7 @@ elif [[ $WP_VERSION == 'nightly' || $WP_VERSION == 'trunk' ]]; then
     WP_TESTS_TAG="trunk"
 else
     # http serves a hierarchical list of releases
-    download http://api.wordpress.org/core/version-check/1.7/ /tmp/wp-latest.json
+    download https://api.wordpress.org/core/version-check/1.7/ /tmp/wp-latest.json
     grep '[0-9]+\.[0-9]+(\.[0-9]+)?' /tmp/wp-latest.json
     LATEST_VERSION=$(grep -o '"version":"[^"]*' /tmp/wp-latest.json | sed 's/"version":"//' | head -1)
     if [[ -z "$LATEST_VERSION" ]]; then
@@ -54,7 +54,7 @@ set -ex
 
 install_wp() {
 
-    if [ -d $WP_CORE_DIR ]; then
+    if [[ -d $WP_CORE_DIR ]]; then
         return;
     fi
 
@@ -66,7 +66,7 @@ install_wp() {
         svn export --quiet https://core.svn.wordpress.org/trunk $TMPDIR/wordpress-trunk/wordpress
         mv $TMPDIR/wordpress-trunk/wordpress/* $WP_CORE_DIR
     else
-        if [ $WP_VERSION == 'latest' ]; then
+        if [[ $WP_VERSION == 'latest' ]]; then
             local ARCHIVE_NAME='latest'
         elif [[ $WP_VERSION =~ [0-9]+\.[0-9]+ ]]; then
             local ARCHIVE_NAME="wordpress-$WP_VERSION"
@@ -82,14 +82,14 @@ install_wp() {
 
 install_test_suite() {
     # set up testing suite if it doesn't yet exist
-    if [ ! -d $WP_TESTS_DIR ]; then
+    if [[ ! -d $WP_TESTS_DIR ]]; then
         mkdir -p $WP_TESTS_DIR
         rm -rf $WP_TESTS_DIR/{includes,data}
         svn export --quiet --ignore-externals https://develop.svn.wordpress.org/${WP_TESTS_TAG}/tests/phpunit/includes/ $WP_TESTS_DIR/includes
         svn export --quiet --ignore-externals https://develop.svn.wordpress.org/${WP_TESTS_TAG}/tests/phpunit/data/ $WP_TESTS_DIR/data
     fi
 
-    if [ ! -f wp-tests-config.php ]; then
+    if [[ ! -f wp-tests-config.php ]]; then
         download https://develop.svn.wordpress.org/${WP_TESTS_TAG}/wp-tests-config-sample.php "$WP_TESTS_DIR"/wp-tests-config.php
         # remove all forward slashes in the end
         WP_CORE_DIR=$(echo $WP_CORE_DIR | sed "s:/\+$::")
@@ -122,7 +122,7 @@ create_db() {
 
 install_db() {
 
-    if [ ${SKIP_DB_CREATE} = "true" ]; then
+    if [[ ${SKIP_DB_CREATE} = "true" ]]; then
         return 0
     fi
 
@@ -132,18 +132,18 @@ install_db() {
     local DB_SOCK_OR_PORT=${PARTS[1]};
     local EXTRA=""
 
-    if ! [ -z $DB_HOSTNAME ] ; then
-        if [ $(echo $DB_SOCK_OR_PORT | grep -e '^[0-9]\{1,\}$') ]; then
+    if ! [[ -z $DB_HOSTNAME ]] ; then
+        if [[ $(echo $DB_SOCK_OR_PORT | grep -e '^[0-9]\{1,\}$') ]]; then
             EXTRA=" --host=$DB_HOSTNAME --port=$DB_SOCK_OR_PORT --protocol=tcp"
-        elif ! [ -z $DB_SOCK_OR_PORT ] ; then
+        elif ! [[ -z $DB_SOCK_OR_PORT ]] ; then
             EXTRA=" --socket=$DB_SOCK_OR_PORT"
-        elif ! [ -z $DB_HOSTNAME ] ; then
+        elif ! [[ -z $DB_HOSTNAME ]] ; then
             EXTRA=" --host=$DB_HOSTNAME --protocol=tcp"
         fi
     fi
 
     # create database
-    if [ $(mysql --user="$DB_USER" --password="$DB_PASS"$EXTRA --execute='show databases;' | grep ^$DB_NAME$) ]
+    if [[ $(mysql --user="$DB_USER" --password="$DB_PASS"$EXTRA --execute='show databases;' | grep ^$DB_NAME$) ]]
     then
         echo "Recreating database $DB_NAME..."
         recreate_db y

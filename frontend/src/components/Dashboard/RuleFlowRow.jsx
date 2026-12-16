@@ -1,29 +1,22 @@
 import React, { memo } from "react";
-import { __, sprintf } from "@wordpress/i18n";
+import { __ } from "@wordpress/i18n";
+import { rewardLabel, triggerLabel } from "@/utils/discount";
+import { isRuleLive } from "@/utils/ruleStatus";
 import { GiftIcon, EditIcon } from "../Icons";
 
 function RuleFlowRow({ rule, onEdit }) {
-  const isLive = rule.status === "active";
+  const isLive = isRuleLive(rule);
 
   return (
     <div className="bogo-rule" style={{ gridTemplateColumns: "1fr auto" }}>
       <div className="bogo-col">
         <div className="bogo-rule__name">{rule.title}</div>
         <div className="bogo-flow">
-          <span className="bogo-flow__node">
-            {sprintf(__("Buy %d", "bogofy"), rule.buy_quantity)}
-          </span>
+          <span className="bogo-flow__node">{triggerLabel(rule)}</span>
           <span className="bogo-flow__arrow">→</span>
           <span className="bogo-flow__node bogo-flow__node--get">
             <GiftIcon size={12} />
-            {rule.discount_type === "free"
-              ? sprintf(__("Get %d free", "bogofy"), rule.free_quantity)
-              : /* translators: 1: quantity, 2: discount percentage */
-                sprintf(
-                  __("Get %1$d at %2$s%% off", "bogofy"),
-                  rule.free_quantity,
-                  rule.discount_value,
-                )}
+            {rewardLabel(rule)}
           </span>
         </div>
       </div>

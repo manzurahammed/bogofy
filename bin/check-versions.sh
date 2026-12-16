@@ -21,8 +21,8 @@ README="$ROOT/readme.txt"
 
 EXPECTED="${1:-}"
 
-[ -f "$MAIN_FILE" ] || { echo "ERROR: plugin main file not found: $MAIN_FILE" >&2; exit 1; }
-[ -f "$README" ]    || { echo "ERROR: readme.txt not found: $README" >&2; exit 1; }
+[[ -f "$MAIN_FILE" ]] || { echo "ERROR: plugin main file not found: $MAIN_FILE" >&2; exit 1; }
+[[ -f "$README" ]]    || { echo "ERROR: readme.txt not found: $README" >&2; exit 1; }
 
 HEADER_VERSION="$(grep -iE '^[[:space:]]*\*?[[:space:]]*Version:' "$MAIN_FILE" \
   | head -1 | sed -E 's/.*Version:[[:space:]]*//' | tr -d '[:space:]')"
@@ -31,29 +31,29 @@ README_VERSION="$(grep -iE '^[[:space:]]*Stable tag:' "$README" \
 
 echo "Plugin header version:  ${HEADER_VERSION:-<none>}"
 echo "readme.txt stable tag:  ${README_VERSION:-<none>}"
-[ -n "$EXPECTED" ] && echo "Requested version:      ${EXPECTED}"
+[[ -n "$EXPECTED" ]] && echo "Requested version:      ${EXPECTED}"
 
 fail=0
-[ -n "$HEADER_VERSION" ] || { echo "ERROR: could not read Version from bogofy.php" >&2; fail=1; }
-[ -n "$README_VERSION" ] || { echo "ERROR: could not read Stable tag from readme.txt" >&2; fail=1; }
+[[ -n "$HEADER_VERSION" ]] || { echo "ERROR: could not read Version from bogofy.php" >&2; fail=1; }
+[[ -n "$README_VERSION" ]] || { echo "ERROR: could not read Stable tag from readme.txt" >&2; fail=1; }
 
-if [ "$HEADER_VERSION" != "$README_VERSION" ]; then
+if [[ "$HEADER_VERSION" != "$README_VERSION" ]]; then
   echo "ERROR: plugin header ($HEADER_VERSION) and readme.txt stable tag ($README_VERSION) do not match." >&2
   fail=1
 fi
 
-if [ -n "$EXPECTED" ]; then
-  if [ "$HEADER_VERSION" != "$EXPECTED" ]; then
+if [[ -n "$EXPECTED" ]]; then
+  if [[ "$HEADER_VERSION" != "$EXPECTED" ]]; then
     echo "ERROR: plugin header ($HEADER_VERSION) does not match requested version ($EXPECTED)." >&2
     fail=1
   fi
-  if [ "$README_VERSION" != "$EXPECTED" ]; then
+  if [[ "$README_VERSION" != "$EXPECTED" ]]; then
     echo "ERROR: readme.txt stable tag ($README_VERSION) does not match requested version ($EXPECTED)." >&2
     fail=1
   fi
 fi
 
-if [ "$fail" -eq 0 ]; then
+if [[ "$fail" -eq 0 ]]; then
   echo "✓ Versions are consistent."
 fi
 exit "$fail"
