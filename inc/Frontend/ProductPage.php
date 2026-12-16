@@ -110,9 +110,26 @@ class ProductPage {
 			'<div class="bogo-offer-message"><span class="bogo-offer-icon">%s</span><span class="bogo-offer-body"><span class="bogo-offer-title">%s</span><span class="bogo-offer-sub">%s</span>%s</span></div>',
 			self::gift_icon_svg( 20 ), // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- static inline SVG.
 			wp_kses_post( $message ),
-			esc_html__( 'Free item added automatically at checkout', 'bogofy' ),
+			esc_html( self::message_subtitle( $rule ) ),
 			Countdown::markup( $rule ) // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts in Countdown::markup().
 		);
+	}
+
+	/**
+	 * The line under the product-page offer: how the shopper receives it.
+	 *
+	 * @since 2.3.0
+	 *
+	 * @param Rule $rule Rule object.
+	 *
+	 * @return string
+	 */
+	public static function message_subtitle( Rule $rule ) {
+		if ( $rule->discounts_in_place() ) {
+			return __( 'Discount applied automatically in your cart', 'bogofy' );
+		}
+
+		return __( 'Free item added automatically at checkout', 'bogofy' );
 	}
 
 	/**

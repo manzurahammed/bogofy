@@ -28,6 +28,15 @@ class RuleStatsRepository {
 	const RANGES = array( 7, 30, 90 );
 
 	/**
+	 * Rule ID of the per-day row that counts each order once, across all rules.
+	 *
+	 * @since 2.3.0
+	 *
+	 * @var int
+	 */
+	const ALL_RULES = 0;
+
+	/**
 	 * Full table name.
 	 *
 	 * @return string
@@ -111,8 +120,9 @@ class RuleStatsRepository {
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
 				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-				"SELECT stat_date, SUM(orders) AS orders, SUM(revenue) AS revenue FROM {$table}
-				WHERE stat_date BETWEEN %s AND %s GROUP BY stat_date",
+				"SELECT stat_date, orders, revenue FROM {$table}
+				WHERE rule_id = %d AND stat_date BETWEEN %s AND %s",
+				self::ALL_RULES,
 				$from,
 				$to
 			),
@@ -146,11 +156,12 @@ class RuleStatsRepository {
 			$wpdb->prepare(
 				"SELECT s.rule_id, r.title, SUM(s.orders) AS orders, SUM(s.revenue) AS revenue
 				FROM {$table} s LEFT JOIN {$rules} r ON r.id = s.rule_id
-				WHERE s.stat_date BETWEEN %s AND %s
+				WHERE s.rule_id <> %d AND s.stat_date BETWEEN %s AND %s
 				GROUP BY s.rule_id, r.title
 				HAVING orders > 0 OR revenue > 0
 				ORDER BY revenue DESC, orders DESC, s.rule_id ASC
 				LIMIT %d",
+				self::ALL_RULES,
 				$from,
 				$to,
 				max( 1, (int) $limit )

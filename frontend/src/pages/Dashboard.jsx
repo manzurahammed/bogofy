@@ -16,7 +16,7 @@ function Dashboard() {
   const { data: rules, isLoading: rulesLoading } = useRules({
     page: 1,
     per_page: 3,
-    status: "active",
+    status: "live",
   });
 
   const handleEdit = useCallback(

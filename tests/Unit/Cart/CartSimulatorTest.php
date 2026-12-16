@@ -292,6 +292,49 @@ namespace Bogofy\Tests\Unit\Cart {
 		}
 
 		/**
+		 * A rule an exclusive rule suppresses is still listed, as not applied.
+		 */
+		public function test_rule_suppressed_by_an_exclusive_rule_is_listed_as_not_applied() {
+			$exclusive = $this->rule(
+				5,
+				array(
+					'rule_type'       => Rule::TYPE_BUY_X_GET_X_DISCOUNTED,
+					'apply_to'        => Rule::APPLY_SPECIFIC_PRODUCTS,
+					'buy_product_ids' => array( 10 ),
+					'buy_quantity'    => 2,
+					'discount_type'   => Rule::DISCOUNT_PERCENTAGE,
+					'discount_value'  => 50,
+					'priority'        => 1,
+					'exclusive'       => true,
+				)
+			);
+			$suppressed = $this->rule(
+				6,
+				array(
+					'rule_type'        => Rule::TYPE_BUY_X_GET_Y,
+					'apply_to'         => Rule::APPLY_SPECIFIC_PRODUCTS,
+					'buy_product_ids'  => array( 10 ),
+					'buy_quantity'     => 2,
+					'free_product_ids' => array( 50 ),
+					'priority'         => 2,
+				)
+			);
+
+			$result = ( new CartSimulator( $this->repository( array( $exclusive, $suppressed ) ) ) )->run(
+				array(
+					array(
+						'product_id' => 10,
+						'quantity'   => 2,
+					),
+				)
+			);
+
+			$this->assertSame( array( 5, 6 ), array_column( $result['rules'], 'id' ) );
+			$this->assertSame( array( true, false ), array_column( $result['rules'], 'applied' ) );
+			$this->assertNotContains( true, array_column( $result['lines'], 'is_gift' ) );
+		}
+
+		/**
 		 * The shopper's cart and session are left exactly as they were.
 		 */
 		public function test_shopper_cart_and_session_are_untouched() {

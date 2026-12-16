@@ -11,6 +11,7 @@ use Bogofy\Cart\CartSimulator;
 use Bogofy\Models\Rule;
 use Bogofy\Models\RuleRepository;
 use Bogofy\Models\RuleStatsRepository;
+use Bogofy\Orders\OrderTracker;
 use WP_REST_Request;
 use WP_REST_Response;
 use WP_REST_Server;
@@ -757,7 +758,8 @@ class RestApi {
 	 * @return WP_REST_Response
 	 */
 	public function get_stats() {
-		$active_rules = $this->repository->get_count( array( 'status' => Rule::STATUS_ACTIVE ) );
+		// Live: what the cart applies right now, so ended and used-up rules don't count.
+		$active_rules = $this->repository->get_count( array( 'status' => RuleRepository::STATUS_LIVE ) );
 		$total_rules  = $this->repository->get_count();
 
 		// Usage totals rolled up from the per-rule counters maintained on order completion.
@@ -767,7 +769,7 @@ class RestApi {
 			array(
 				'active_rules'   => $active_rules,
 				'total_rules'    => $total_rules,
-				'bogo_orders'    => $totals['orders'],
+				'bogo_orders'    => OrderTracker::count_recorded_orders(),
 				'total_discount' => $totals['revenue'],
 			),
 			200

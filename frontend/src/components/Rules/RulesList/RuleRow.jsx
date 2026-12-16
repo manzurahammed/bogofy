@@ -1,6 +1,7 @@
 import React, { memo } from "react";
 import { __, sprintf } from "@wordpress/i18n";
-import { rewardLabel } from "@/utils/discount";
+import { rewardLabel, triggerLabel } from "@/utils/discount";
+import { isLimitReached, parseDate } from "@/utils/ruleStatus";
 import { GiftIcon, EditIcon, CopyIcon, TrashIcon } from "../../Icons";
 
 const ruleTypeLabels = {
@@ -26,18 +27,6 @@ const formatRevenue = (amount) => {
 };
 
 /**
- * Parse a MySQL / datetime-local string into a Date (or null when invalid).
- *
- * @param {string} value Raw date string.
- * @returns {Date|null}
- */
-const parseDate = (value) => {
-  if (!value) return null;
-  const date = new Date(String(value).replace(" ", "T"));
-  return Number.isNaN(date.getTime()) ? null : date;
-};
-
-/**
  * Format a date as "Apr 12" (or "Jun 1, 2026" when the year is shown).
  *
  * @param {Date} date Date to format.
@@ -50,15 +39,6 @@ const formatDate = (date, withYear) =>
     day: "numeric",
     ...(withYear ? { year: "numeric" } : {}),
   });
-
-/**
- * Whether a rule has used up its total usage limit, so it no longer applies.
- *
- * @param {Object} rule Rule object.
- * @returns {boolean}
- */
-const isLimitReached = (rule) =>
-  rule.usage_limit != null && rule.orders_count >= rule.usage_limit;
 
 /**
  * The Orders column: "12 / 100 used" when the rule has a total limit.
@@ -191,14 +171,7 @@ function RuleRow({
           </span>
         </div>
         <div className="bogo-flow">
-          <span className="bogo-flow__node">
-            {rule.apply_to === "specific_products"
-              ? sprintf(__("Buy %d items", "bogofy"), rule.buy_quantity)
-              : sprintf(
-                  __("Buy %d from category", "bogofy"),
-                  rule.buy_quantity,
-                )}
-          </span>
+          <span className="bogo-flow__node">{triggerLabel(rule)}</span>
           <span className="bogo-flow__arrow">→</span>
           <span className="bogo-flow__node bogo-flow__node--get">
             <GiftIcon size={12} />
