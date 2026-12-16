@@ -28,56 +28,7 @@ namespace {
 		}
 	}
 
-	if ( ! class_exists( 'Bogo_Test_Order_Item' ) ) {
-		class Bogo_Test_Order_Item {
-			public $meta = array();
-			private $quantity;
-
-			public function __construct( $quantity = 1 ) {
-				$this->quantity = $quantity;
-			}
-
-			public function add_meta_data( $key, $value, $unique = false ) {
-				$this->meta[ $key ] = $value;
-			}
-
-			public function get_meta( $key ) {
-				return isset( $this->meta[ $key ] ) ? $this->meta[ $key ] : '';
-			}
-
-			public function get_quantity() {
-				return $this->quantity;
-			}
-		}
-	}
-
-	if ( ! class_exists( 'WC_Order' ) ) {
-		class WC_Order {
-			public $items = array();
-			public $meta  = array();
-			public $saves = 0;
-
-			public function get_items() {
-				return $this->items;
-			}
-
-			public function get_meta( $key ) {
-				return isset( $this->meta[ $key ] ) ? $this->meta[ $key ] : '';
-			}
-
-			public function update_meta_data( $key, $value ) {
-				$this->meta[ $key ] = $value;
-			}
-
-			public function delete_meta_data( $key ) {
-				unset( $this->meta[ $key ] );
-			}
-
-			public function save() {
-				++$this->saves;
-			}
-		}
-	}
+	require_once __DIR__ . '/order-stubs.php';
 }
 
 namespace Bogofy\Tests\Unit\Orders {
@@ -176,6 +127,26 @@ namespace Bogofy\Tests\Unit\Orders {
 
 			$this->assertSame( 40, $chosen->get_meta( OrderTracker::GIFT_CHOICE_ITEM_META ) );
 			$this->assertSame( '', $default->get_meta( OrderTracker::GIFT_CHOICE_ITEM_META ) );
+		}
+
+		/**
+		 * persist_line_meta flags gift lines, not discounted paid lines.
+		 */
+		public function test_persist_line_meta_flags_gift_lines() {
+			$gift       = new \Bogo_Test_Order_Item( 1 );
+			$discounted = new \Bogo_Test_Order_Item( 2 );
+			$values     = array(
+				CartHandler::BOGO_RULE_KEY => 4,
+				'data'                     => new \Bogo_Test_Product( 25.0 ),
+				'quantity'                 => 1,
+			);
+			$tracker    = new OrderTracker( new FakeRepo() );
+
+			$tracker->persist_line_meta( $gift, 'key', $values + array( CartHandler::BOGO_ITEM_KEY => true ) );
+			$tracker->persist_line_meta( $discounted, 'key', $values );
+
+			$this->assertSame( 1, $gift->get_meta( OrderTracker::GIFT_ITEM_META ) );
+			$this->assertSame( '', $discounted->get_meta( OrderTracker::GIFT_ITEM_META ) );
 		}
 
 		/**

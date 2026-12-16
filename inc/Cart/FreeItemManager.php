@@ -409,13 +409,8 @@ class FreeItemManager implements FreeItemManagerInterface {
 			? (float) $item[ CartHandler::BOGO_BASELINE_KEY ]
 			: (float) $item['data']->get_price();
 
-		if ( Rule::DISCOUNT_FREE === $rule->discount_type ) {
-			$item['data']->set_price( 0 );
-			$cart->cart_contents[ $cart_item_key ][ CartHandler::BOGO_DISCOUNT_KEY ] = $baseline;
-		} else {
-			$discount_amount = ( $baseline * $rule->discount_value ) / 100;
-			$item['data']->set_price( $baseline - $discount_amount );
-			$cart->cart_contents[ $cart_item_key ][ CartHandler::BOGO_DISCOUNT_KEY ] = $discount_amount;
-		}
+		$discount_amount = $rule->discount_amount( $baseline );
+		$item['data']->set_price( $baseline - $discount_amount );
+		$cart->cart_contents[ $cart_item_key ][ CartHandler::BOGO_DISCOUNT_KEY ] = $discount_amount;
 	}
 }

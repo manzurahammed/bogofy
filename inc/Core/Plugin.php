@@ -17,9 +17,12 @@ use Bogofy\Frontend\ProductPage;
 use Bogofy\Frontend\Assets;
 use Bogofy\Frontend\CartDisplay;
 use Bogofy\Frontend\CartNudges;
+use Bogofy\Frontend\OffersList;
 use Bogofy\Frontend\StoreApi;
 use Bogofy\Models\RuleRepository;
+use Bogofy\Orders\OrderDisplay;
 use Bogofy\Orders\OrderTracker;
+use Bogofy\Orders\UsageLimits;
 use Bogofy\Database\Migrator;
 
 /**
@@ -154,6 +157,13 @@ class Plugin {
 		);
 
 		$this->container->set(
+			OffersList::class,
+			function ( Container $c ) {
+				return new OffersList( $c->get( RuleRepository::class ), $c->get( ProductPage::class ) );
+			}
+		);
+
+		$this->container->set(
 			Assets::class,
 			function () {
 				return new Assets();
@@ -234,6 +244,18 @@ class Plugin {
 		$this->loader->register_action( 'woocommerce_checkout_create_order_line_item', $order_tracker, 'persist_line_meta', 20, 3 );
 		$this->loader->register_action( 'woocommerce_order_status_changed', $order_tracker, 'on_status_changed', 20, 4 );
 
+		// Usage limits: veto a rule at its total or per-customer limit, and stop
+		// checkout when that withdraws an offer the cart was using.
+		$usage_limits = new UsageLimits();
+		$this->loader->register_filter( 'bogofy_rule_is_eligible', $usage_limits, 'filter_eligibility', 10, 3 );
+		$this->loader->register_action( 'woocommerce_after_checkout_validation', $usage_limits, 'checkout_validation', 10, 2 );
+		$this->loader->register_action( 'woocommerce_store_api_cart_errors', $usage_limits, 'store_api_validation', 10, 1 );
+
+		// Order display: the gift label in emails and My Account, the rule in the admin.
+		$order_display = new OrderDisplay( $this->container->get( RuleRepository::class ) );
+		$this->loader->register_filter( 'woocommerce_order_item_get_formatted_meta_data', $order_display, 'add_gift_label', 10, 2 );
+		$this->loader->register_action( 'woocommerce_after_order_itemmeta', $order_display, 'render_admin_rule', 10, 2 );
+
 		// Storefront styles + block cart/checkout script.
 		$assets = $this->container->get( Assets::class );
 		$this->loader->register_action( 'wp_enqueue_scripts', $assets, 'enqueue' );
@@ -259,5 +281,9 @@ class Plugin {
 		$this->loader->register_action( 'woocommerce_single_product_summary', $product_page, 'display_bogo_message', 25 );
 		// Anchor the loop strip to the image base (after the thumbnail, before the title).
 		$this->loader->register_action( 'woocommerce_before_shop_loop_item_title', $product_page, 'display_bogo_badge', 15 );
+
+		// [bogofy_offers] shortcode and the Bogofy Offers block (also needed in the editor).
+		$offers_list = $this->container->get( OffersList::class );
+		$this->loader->register_action( 'init', $offers_list, 'register' );
 	}
 }
