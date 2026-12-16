@@ -198,7 +198,8 @@ export function RuleForm({
     const { name, value, type } = e.target;
     setFormData((prev) => ({
       ...prev,
-      [name]: type === "number" ? Number(value) : value,
+      // An emptied number field stays empty, so optional limits can be cleared.
+      [name]: type === "number" && value !== "" ? Number(value) : value,
     }));
     if (errors[name]) {
       setErrors((prev) => ({ ...prev, [name]: null }));
@@ -206,6 +207,9 @@ export function RuleForm({
   };
 
   const isSpend = formData.rule_type === "spend_get_gift";
+  // With tiers, the first tier sets both quantities (Rule::from_request).
+  const hasTiers =
+    TIERED_TYPES.includes(formData.rule_type) && formData.tiers?.length > 0;
 
   // A discounted rule needs a percentage or fixed discount; the rest give a
   // free item. Saving a discounted rule as "free" is what this prevents.
@@ -406,11 +410,17 @@ export function RuleForm({
                 value={formData.buy_quantity}
                 onChange={handleChange}
                 min="1"
+                disabled={hasTiers}
                 className={clsx(
                   "bogo-input",
                   errors.buy_quantity && "bogo-border-danger-500",
                 )}
               />
+              {hasTiers && (
+                <p className="bogo-text-sm bogo-mt-1">
+                  {__("Set by the quantity tiers below", "bogofy")}
+                </p>
+              )}
               {errors.buy_quantity && (
                 <p className="bogo-text-sm bogo-text-danger-500 bogo-mt-1">
                   {errors.buy_quantity}
@@ -429,6 +439,7 @@ export function RuleForm({
               value={formData.free_quantity}
               onChange={handleChange}
               min="1"
+              disabled={hasTiers}
               className={clsx(
                 "bogo-input",
                 errors.free_quantity && "bogo-border-danger-500",

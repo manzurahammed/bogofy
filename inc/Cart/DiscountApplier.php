@@ -366,6 +366,23 @@ class DiscountApplier implements DiscountApplierInterface {
 	 * @return bool
 	 */
 	private function is_gift_excluded( $product_id, Rule $rule ) {
+		return self::gift_excluded( $this->eligibility_checker, $product_id, $rule );
+	}
+
+	/**
+	 * Whether a rule's exclusions rule out one of its gifts.
+	 *
+	 * Shared with RuleStack, so a rule only counts as granting a gift it can give.
+	 *
+	 * @since 2.3.0
+	 *
+	 * @param EligibilityCheckerInterface $checker    Eligibility checker.
+	 * @param int                         $product_id Gift product or variation ID.
+	 * @param Rule                        $rule       Rule object.
+	 *
+	 * @return bool
+	 */
+	public static function gift_excluded( EligibilityCheckerInterface $checker, $product_id, Rule $rule ) {
 		if ( ! $rule->has_exclusions() ) {
 			return false;
 		}
@@ -374,7 +391,7 @@ class DiscountApplier implements DiscountApplierInterface {
 		$product   = $product ? $product : null;
 		$parent_id = $product && $product->get_parent_id() ? (int) $product->get_parent_id() : $product_id;
 
-		return $this->eligibility_checker->is_product_excluded( $product_id, $parent_id, $rule, $product );
+		return $checker->is_product_excluded( $product_id, $parent_id, $rule, $product );
 	}
 
 	/**

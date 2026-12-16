@@ -21,13 +21,16 @@ export const isLimitReached = (rule) =>
 
 /**
  * Whether the cart applies a rule right now: active, within its dates and
- * under its usage limit. Mirrors RuleRepository::STATUS_LIVE.
+ * under its usage limit. Uses the server's `is_live` when the rule has it;
+ * otherwise compares in the browser's timezone. Mirrors Rule::is_live().
  *
  * @param {Object} rule Rule object.
  * @param {Date}   now  Current time.
  * @returns {boolean}
  */
 export const isRuleLive = (rule, now = new Date()) => {
+  // The rules list sends the state worked out on the store's clock.
+  if (typeof rule.is_live === "boolean") return rule.is_live;
   if (rule.status !== "active" || isLimitReached(rule)) return false;
 
   const start = parseDate(rule.start_date);

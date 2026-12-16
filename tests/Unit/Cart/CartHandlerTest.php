@@ -350,6 +350,27 @@ namespace Bogofy\Tests\Unit\Cart {
 				),
 			);
 
+			// The exclusive rule's free copy is in stock, so it does take over.
+			Functions\when( 'wc_get_product' )->justReturn(
+				new class() {
+					public function is_type( $type ) {
+						return false;
+					}
+
+					public function is_purchasable() {
+						return true;
+					}
+
+					public function is_in_stock() {
+						return true;
+					}
+
+					public function get_max_purchase_quantity() {
+						return -1;
+					}
+				}
+			);
+
 			$this->make_handler( array( $exclusive, $discounted ) )->apply_bogo_prices( $cart );
 
 			$this->assertSame( 20.0, (float) $product->get_price() );

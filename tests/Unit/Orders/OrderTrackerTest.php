@@ -373,5 +373,31 @@ namespace Bogofy\Tests\Unit\Orders {
 			$this->assertSame( array( array( 4, 50.0 ) ), $repo->removed );
 			$this->assertSame( array(), $daily->removed );
 		}
+
+		/**
+		 * A legacy order with a completion date still skips daily stats: it was
+		 * never added to that day, so subtracting would eat other orders' stats.
+		 */
+		public function test_legacy_rollback_with_a_date_skips_daily() {
+			$order        = new class() extends \WC_Order {
+				/**
+				 * Completed today, before the update.
+				 *
+				 * @return \WC_DateTime
+				 */
+				public function get_date_completed() {
+					return new \WC_DateTime( '2026-12-16 08:00:00' );
+				}
+			};
+			$order->items = array( $this->stamped_item( 4, 25.0, 2 ) );
+			$order->meta[ OrderTracker::RECORDED_META ] = 1;
+			$repo  = new FakeRepo();
+			$daily = new FakeDaily();
+
+			( new OrderTracker( $repo, $daily ) )->on_status_changed( 1, 'completed', 'refunded', $order );
+
+			$this->assertSame( array( array( 4, 50.0 ) ), $repo->removed );
+			$this->assertSame( array(), $daily->removed );
+		}
 	}
 }

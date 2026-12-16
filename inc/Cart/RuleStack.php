@@ -8,6 +8,7 @@
 namespace Bogofy\Cart;
 
 use Bogofy\Cart\Contracts\EligibilityCheckerInterface;
+use Bogofy\Cart\Contracts\FreeItemManagerInterface;
 use Bogofy\Models\Rule;
 
 /**
@@ -30,12 +31,21 @@ class RuleStack {
 	private $eligibility_checker;
 
 	/**
+	 * Gift stock checks; without it, a calculated reward counts as granted.
+	 *
+	 * @var FreeItemManagerInterface|null
+	 */
+	private $free_item_manager;
+
+	/**
 	 * Constructor.
 	 *
-	 * @param EligibilityCheckerInterface $eligibility_checker Eligibility checker.
+	 * @param EligibilityCheckerInterface   $eligibility_checker Eligibility checker.
+	 * @param FreeItemManagerInterface|null $free_item_manager   Gift stock checks.
 	 */
-	public function __construct( EligibilityCheckerInterface $eligibility_checker ) {
+	public function __construct( EligibilityCheckerInterface $eligibility_checker, ?FreeItemManagerInterface $free_item_manager = null ) {
 		$this->eligibility_checker = $eligibility_checker;
+		$this->free_item_manager   = $free_item_manager;
 	}
 
 	/**
@@ -50,14 +60,15 @@ class RuleStack {
 	 * @param \WC_Cart $cart  Cart object.
 	 * @param Rule[]   $rules Active rules, in any order.
 	 *
-	 * @return array{in_effect: array<int,array{rule:Rule,items:array}>, not_in_effect: Rule[]}
+	 * @return array{in_effect: array<int,array{rule:Rule,items:array}>, not_in_effect: Rule[], suppressor: Rule|null}
 	 *         Rules in effect, in the order they apply, with their eligible
-	 *         items; the others, ineligible or suppressed.
+	 *         items; the others, ineligible or suppressed; and the exclusive
+	 *         rule that suppressed them, if any.
 	 */
 	public function resolve( $cart, array $rules ) {
 		$in_effect     = array();
 		$not_in_effect = array();
-		$suppressing   = false;
+		$suppressing   = null;
 
 		foreach ( self::by_priority( $rules ) as $rule ) {
 			if ( $suppressing ) {
@@ -78,16 +89,85 @@ class RuleStack {
 			);
 
 			// Only an exclusive rule that grants something takes over the cart;
-			// one still short of a set leaves the other offers alone.
-			if ( $rule->exclusive && $this->eligibility_checker->calculate_free_quantity( $items, $rule ) > 0 ) {
-				$suppressing = true;
+			// one still short of a set, or whose gifts are out of stock, leaves
+			// the other offers alone.
+			if ( $rule->exclusive && $this->grants_something( $cart, $rule, $items, $in_effect ) ) {
+				$suppressing = $rule;
 			}
 		}
 
 		return array(
 			'in_effect'     => $in_effect,
 			'not_in_effect' => $not_in_effect,
+			'suppressor'    => $suppressing,
 		);
+	}
+
+	/**
+	 * Whether a rule would give the shopper anything now.
+	 *
+	 * A rule short of a set grants nothing. One that adds gift lines grants
+	 * nothing if none of its gifts can be supplied, or all are excluded.
+	 * Discounts on lines already in the cart count once the set is reached.
+	 *
+	 * @param \WC_Cart $cart      Cart object.
+	 * @param Rule     $rule      Rule object.
+	 * @param array    $items     Eligible cart items.
+	 * @param array    $in_effect Rules in effect so far (this one and those ranked above it).
+	 *
+	 * @return bool
+	 */
+	private function grants_something( $cart, Rule $rule, $items, array $in_effect ) {
+		$free_qty = $this->eligibility_checker->calculate_free_quantity( $items, $rule );
+
+		if ( $free_qty <= 0 ) {
+			return false;
+		}
+
+		if ( ! $this->free_item_manager || $rule->discounts_in_place() ) {
+			return true;
+		}
+
+		// If this rule takes over, every gift line except those of the rules
+		// ranked above it goes: its own are replaced, lower-priority ones are
+		// removed. Their stock is free for its gifts.
+		$kept = array();
+		foreach ( $in_effect as $entry ) {
+			if ( $entry['rule'] !== $rule ) {
+				$kept[ (int) $entry['rule']->id ] = true;
+			}
+		}
+
+		$held = array();
+		foreach ( $cart->get_cart() as $key => $line ) {
+			if ( CartHandler::is_bogo_item( $line ) && ! isset( $kept[ (int) ( $line[ CartHandler::BOGO_RULE_KEY ] ?? 0 ) ] ) ) {
+				$held[] = $key;
+			}
+		}
+
+		if ( $rule->grants_gift_product() ) {
+			foreach ( $rule->free_product_ids as $product_id ) {
+				if ( DiscountApplier::gift_excluded( $this->eligibility_checker, (int) $product_id, $rule ) ) {
+					continue;
+				}
+
+				if ( $this->free_item_manager->can_supply( $cart, (int) $product_id, $held ) ) {
+					return true;
+				}
+			}
+
+			return false;
+		}
+
+		// Buy X Get X: free copies of the bought products.
+		$allocation = DiscountApplier::free_copy_allocation( $items, $free_qty );
+		foreach ( array_keys( $allocation['quantities'] ) as $product_id ) {
+			if ( $this->free_item_manager->supplyable( $cart, $product_id, 1, $allocation['variations'][ $product_id ], $held ) > 0 ) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/**

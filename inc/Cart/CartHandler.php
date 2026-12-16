@@ -123,7 +123,7 @@ class CartHandler {
 		$this->eligibility_checker = $eligibility_checker;
 		$this->discount_applier    = $discount_applier;
 		$this->free_item_manager   = $free_item_manager;
-		$this->rule_stack          = new RuleStack( $eligibility_checker );
+		$this->rule_stack          = new RuleStack( $eligibility_checker, $free_item_manager );
 	}
 
 	/**
@@ -164,7 +164,7 @@ class CartHandler {
 
 		// With the plugin off nothing prices the gifts, so they must leave the cart
 		// rather than be charged at full price.
-		$rules = Settings::is_enabled() ? $this->repository->get_active_rules() : array();
+		$rules = Settings::is_enabled() ? $this->repository->get_active_rules( true ) : array();
 
 		$this->syncing = true;
 
@@ -332,7 +332,7 @@ class CartHandler {
 			return;
 		}
 
-		$rules    = $this->repository->get_active_rules();
+		$rules    = $this->repository->get_active_rules( true );
 		$rule_map = array();
 		$eligible = array();
 		$syncing  = $this->syncing;

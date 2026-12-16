@@ -607,6 +607,20 @@ class Rule {
 	}
 
 	/**
+	 * Whether the cart applies the rule right now: active, within its dates
+	 * (store time) and under its total usage limit.
+	 *
+	 * Matches RuleRepository::STATUS_LIVE.
+	 *
+	 * @since 2.3.0
+	 *
+	 * @return bool
+	 */
+	public function is_live() {
+		return $this->is_active() && ( null === $this->usage_limit || (int) $this->orders_count < (int) $this->usage_limit );
+	}
+
+	/**
 	 * Check if rule is currently active (considering dates).
 	 *
 	 * @return bool
