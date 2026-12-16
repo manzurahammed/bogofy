@@ -21,6 +21,7 @@ use Bogofy\Frontend\OffersList;
 use Bogofy\Frontend\StoreApi;
 use Bogofy\Integrations\StringTranslation;
 use Bogofy\Models\RuleRepository;
+use Bogofy\Models\RuleStatsRepository;
 use Bogofy\Orders\OrderDisplay;
 use Bogofy\Orders\OrderTracker;
 use Bogofy\Orders\UsageLimits;
@@ -96,7 +97,7 @@ class Plugin {
 		$this->container->set(
 			OrderTracker::class,
 			function ( Container $c ) {
-				return new OrderTracker( $c->get( RuleRepository::class ) );
+				return new OrderTracker( $c->get( RuleRepository::class ), new RuleStatsRepository() );
 			}
 		);
 
@@ -146,7 +147,7 @@ class Plugin {
 		$this->container->set(
 			RestApi::class,
 			function ( Container $c ) {
-				return new RestApi( $c->get( RuleRepository::class ) );
+				return new RestApi( $c->get( RuleRepository::class ), new RuleStatsRepository() );
 			}
 		);
 

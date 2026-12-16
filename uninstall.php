@@ -36,10 +36,12 @@ function bogo_uninstall_cleanup() {
 	delete_option( 'bogo_db_version' );
 
 	// Drop custom tables.
-	$table_name = $wpdb->prefix . 'bogo_rules';
+	foreach ( array( 'bogo_rules', 'bogo_rule_stats' ) as $table ) {
+		$table_name = $wpdb->prefix . $table;
 
-	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-	$wpdb->query( "DROP TABLE IF EXISTS {$table_name}" );
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$wpdb->query( "DROP TABLE IF EXISTS {$table_name}" );
+	}
 
 	// Clean up any transients.
 	$wpdb->query(
