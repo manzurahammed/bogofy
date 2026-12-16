@@ -232,10 +232,11 @@ export function RuleForm({
     if (!formData.title.trim()) {
       newErrors.title = __("Title is required", "bogofy");
     }
-    if (formData.buy_quantity < 1) {
+    // With tiers the first tier sets both quantities, and their fields are disabled.
+    if (!hasTiers && formData.buy_quantity < 1) {
       newErrors.buy_quantity = __("Must be at least 1", "bogofy");
     }
-    if (formData.free_quantity < 1) {
+    if (!hasTiers && formData.free_quantity < 1) {
       newErrors.free_quantity = __("Must be at least 1", "bogofy");
     }
     const tierError = TIERED_TYPES.includes(formData.rule_type)
