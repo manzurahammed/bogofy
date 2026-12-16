@@ -68,6 +68,30 @@ const offersConfig = {
   resolve: { alias: { ...srcAlias } },
 };
 
+/**
+ * The product-page countdown script (`vite build --mode countdown`): a small
+ * IIFE using WordPress's runtime i18n for its plurals.
+ */
+const countdownExternals = { '@wordpress/i18n': 'wp.i18n' };
+
+const countdownConfig = {
+  build: {
+    outDir: 'assets/build',
+    emptyOutDir: false,
+    lib: {
+      entry: path.resolve(__dirname, 'frontend/src/countdown/index.js'),
+      formats: ['iife'],
+      name: 'bogofyCountdown',
+      fileName: () => 'countdown.js',
+    },
+    rollupOptions: {
+      external: Object.keys(countdownExternals),
+      output: { globals: countdownExternals },
+    },
+  },
+  resolve: { alias: { ...srcAlias } },
+};
+
 const appConfig = {
   plugins: [react()],
   root: 'frontend',
@@ -94,6 +118,10 @@ const appConfig = {
   },
 };
 
-const configs = { cart: cartConfig, offers: offersConfig };
+const configs = {
+  cart: cartConfig,
+  offers: offersConfig,
+  countdown: countdownConfig,
+};
 
 export default defineConfig(({ mode }) => configs[mode] || appConfig);
