@@ -57,3 +57,21 @@ if ( ! class_exists( 'WC_Order' ) ) {
 		}
 	}
 }
+
+if ( ! class_exists( 'WC_DateTime' ) ) {
+	/**
+	 * Minimal WooCommerce date.
+	 */
+	class WC_DateTime extends DateTime {
+		/**
+		 * Format like WC_DateTime::date().
+		 *
+		 * @param string $format Format.
+		 *
+		 * @return string
+		 */
+		public function date( $format ) {
+			return $this->format( $format );
+		}
+	}
+}

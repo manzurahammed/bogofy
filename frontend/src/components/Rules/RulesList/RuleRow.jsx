@@ -1,7 +1,7 @@
 import React, { memo } from "react";
 import { __, sprintf } from "@wordpress/i18n";
 import { rewardLabel, triggerLabel } from "@/utils/discount";
-import { isLimitReached, parseDate } from "@/utils/ruleStatus";
+import { isLimitReached, isRuleLive, parseDate } from "@/utils/ruleStatus";
 import { GiftIcon, EditIcon, CopyIcon, TrashIcon } from "../../Icons";
 
 const ruleTypeLabels = {
@@ -70,19 +70,21 @@ const getRuleState = (rule) => {
   const start = parseDate(rule.start_date);
   const end = parseDate(rule.end_date);
   const isActive = rule.status === "active";
-  const isScheduled = isActive && start && start > now;
-  const isEnded = isActive && end && end < now;
+  // Live comes from the store's clock; the dates below only pick the note.
+  const isLive = isRuleLive(rule, now);
+  const isScheduled = isActive && !isLive && start && start > now;
+  const isEnded = isActive && !isLive && end && end < now;
   const isUsedUp = isActive && isLimitReached(rule);
   const showYear = (date) => date.getFullYear() !== now.getFullYear();
 
   let statusClass = "bogo-status--inactive";
   let statusLabel = __("Inactive", "bogofy");
-  if (isScheduled) {
-    statusClass = "bogo-status--scheduled";
-    statusLabel = __("Scheduled", "bogofy");
-  } else if (isActive && !isEnded && !isUsedUp) {
+  if (isLive) {
     statusClass = "bogo-status--live";
     statusLabel = __("Live", "bogofy");
+  } else if (isScheduled) {
+    statusClass = "bogo-status--scheduled";
+    statusLabel = __("Scheduled", "bogofy");
   }
 
   let meta = null;

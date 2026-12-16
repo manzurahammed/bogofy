@@ -89,7 +89,7 @@ class CartNudges {
 		// The rules pricing puts in effect, in the order it applies them: a rule
 		// pricing vetoes, or an exclusive rule suppresses, must not be advertised.
 		$rules     = RuleStack::by_priority( $this->repository->get_active_rules() );
-		$stack     = ( new RuleStack( $this->eligibility_checker ) )->resolve( $cart, $rules );
+		$stack     = ( new RuleStack( $this->eligibility_checker, $this->free_item_manager ) )->resolve( $cart, $rules );
 		$in_effect = array();
 
 		foreach ( $stack['in_effect'] as $entry ) {
@@ -97,10 +97,7 @@ class CartNudges {
 		}
 
 		// An exclusive rule that grants something ends the stack; rules after it are suppressed.
-		$last       = end( $stack['in_effect'] );
-		$suppressor = $last && $last['rule']->exclusive && $this->eligibility_checker->calculate_free_quantity( $last['items'], $last['rule'] ) > 0
-			? $last['rule']
-			: null;
+		$suppressor = $stack['suppressor'];
 
 		$messages = array();
 		$claimed  = array();
