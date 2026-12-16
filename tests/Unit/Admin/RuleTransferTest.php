@@ -144,6 +144,48 @@ class RuleTransferTest extends TestCase {
 	}
 
 	/**
+	 * Exclusivity, usage limits and tiers travel with the rule; usage so far does not.
+	 */
+	public function test_rule_settings_round_trip_without_usage() {
+		$rule = Rule::from_request(
+			$this->exported_rule(
+				array(
+					'rule_type'                => Rule::TYPE_BUY_X_GET_X,
+					'exclusive'                => true,
+					'usage_limit'              => 50,
+					'usage_limit_per_customer' => 1,
+					'tiers'                    => array(
+						array(
+							'buy'  => 2,
+							'free' => 1,
+						),
+						array(
+							'buy'  => 4,
+							'free' => 3,
+						),
+					),
+				)
+			)
+		);
+		$rule->orders_count = 7;
+
+		$transfer = $this->transfer();
+		$file     = $transfer->export( array( $rule ) );
+
+		$this->assertArrayNotHasKey( 'orders_count', $file['rules'][0] );
+
+		$result = $transfer->import( $file );
+
+		$this->assertSame( array(), $result['failed'] );
+		$created = $this->created[0];
+		$this->assertTrue( $created->exclusive );
+		$this->assertSame( 50, $created->usage_limit );
+		$this->assertSame( 1, $created->usage_limit_per_customer );
+		$this->assertSame( $rule->tiers, $created->tiers );
+		$this->assertSame( 0, (int) $created->orders_count );
+	}
+
+	/**
 	 * Active status and IDs in the file are ignored.
 	 */
 	public function test_imported_rules_start_inactive_with_new_ids() {

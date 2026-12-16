@@ -21,12 +21,15 @@ class Rule {
 	const TYPE_BUY_X_GET_Y            = 'buy_x_get_y';
 	const TYPE_BUY_CAT_GET_FREE       = 'buy_cat_get_free';
 	const TYPE_BUY_X_GET_X_DISCOUNTED = 'buy_x_get_x_discounted';
+	const TYPE_BUY_MIX_MATCH          = 'buy_mix_match';
+	const TYPE_SPEND_GET_GIFT         = 'spend_get_gift';
 
 	/**
 	 * Discount types.
 	 */
 	const DISCOUNT_FREE       = 'free';
 	const DISCOUNT_PERCENTAGE = 'percentage';
+	const DISCOUNT_FIXED      = 'fixed';
 
 	/**
 	 * Apply to types.
@@ -91,7 +94,7 @@ class Rule {
 	public $discount_type = self::DISCOUNT_FREE;
 
 	/**
-	 * Discount value.
+	 * Discount value: a percentage, or a fixed amount off each unit.
 	 *
 	 * @var float
 	 */
@@ -145,6 +148,33 @@ class Rule {
 	 * @var int
 	 */
 	public $priority = 10;
+
+	/**
+	 * Most completed orders the rule may apply to in total; null for no limit.
+	 *
+	 * @since 2.3.0
+	 *
+	 * @var int|null
+	 */
+	public $usage_limit = null;
+
+	/**
+	 * Most completed orders the rule may apply to per customer; null for no limit.
+	 *
+	 * @since 2.3.0
+	 *
+	 * @var int|null
+	 */
+	public $usage_limit_per_customer = null;
+
+	/**
+	 * Whether the rule stops lower-priority rules once it grants something.
+	 *
+	 * @since 2.3.0
+	 *
+	 * @var bool
+	 */
+	public $exclusive = false;
 
 	/**
 	 * Start date.
@@ -208,6 +238,19 @@ class Rule {
 	);
 
 	/**
+	 * Quantity tiers, in increasing buy order; empty for a single repeating set.
+	 *
+	 * Each tier is array{buy:int,free:int}. The highest tier the cart reaches
+	 * grants its free quantity once. The first tier is also the rule's
+	 * buy_quantity and free_quantity, which older code and messages read.
+	 *
+	 * @since 2.3.0
+	 *
+	 * @var array<int,array{buy:int,free:int}>
+	 */
+	public $tiers = array();
+
+	/**
 	 * Create Rule from database row.
 	 *
 	 * @param object|array $data Database row.
@@ -233,6 +276,8 @@ class Rule {
 		$rule->max_free_qty     = isset( $data['max_free_qty'] ) ? absint( $data['max_free_qty'] ) : null;
 		$rule->message_template = $data['message_template'] ?? '';
 		$rule->priority         = absint( $data['priority'] ?? 10 );
+		$rule->usage_limit      = self::limit_value( $data['usage_limit'] ?? null );
+		$rule->exclusive        = ! empty( $data['exclusive'] );
 		$rule->start_date       = $data['start_date'] ?? null;
 		$rule->end_date         = $data['end_date'] ?? null;
 		$rule->created_at       = $data['created_at'] ?? '';
@@ -240,6 +285,9 @@ class Rule {
 		$rule->orders_count     = absint( $data['orders_count'] ?? 0 );
 		$rule->revenue_total    = floatval( $data['revenue_total'] ?? 0 );
 		$rule->conditions       = self::normalize_conditions( self::decode_json( $data['conditions'] ?? '' ) );
+		$rule->tiers            = self::normalize_tiers( self::decode_json( $data['tiers'] ?? '' ) );
+
+		$rule->usage_limit_per_customer = self::limit_value( $data['usage_limit_per_customer'] ?? null );
 
 		return $rule;
 	}
@@ -272,9 +320,30 @@ class Rule {
 		$rule->max_free_qty     = isset( $data['max_free_qty'] ) && '' !== $data['max_free_qty'] ? absint( $data['max_free_qty'] ) : null;
 		$rule->message_template = sanitize_text_field( $data['message_template'] ?? '' );
 		$rule->priority         = absint( $data['priority'] ?? 10 );
+		$rule->usage_limit      = self::limit_value( $data['usage_limit'] ?? null );
+		$rule->exclusive        = (bool) filter_var( $data['exclusive'] ?? false, FILTER_VALIDATE_BOOLEAN );
 		$rule->start_date       = ! empty( $data['start_date'] ) ? sanitize_text_field( $data['start_date'] ) : null;
 		$rule->end_date         = ! empty( $data['end_date'] ) ? sanitize_text_field( $data['end_date'] ) : null;
 		$rule->conditions       = self::normalize_conditions( (array) ( $data['conditions'] ?? array() ) );
+		$rule->tiers            = self::normalize_tiers( (array) ( $data['tiers'] ?? array() ) );
+
+		// The first tier is the rule's base set.
+		if ( $rule->tiers ) {
+			$rule->buy_quantity  = $rule->tiers[0]['buy'];
+			$rule->free_quantity = $rule->tiers[0]['free'];
+		}
+
+		$rule->usage_limit_per_customer = self::limit_value( $data['usage_limit_per_customer'] ?? null );
+
+		// A spend rule has no trigger product: every paid line counts toward
+		// its threshold (conditions.min_subtotal), except excluded products.
+		if ( self::TYPE_SPEND_GET_GIFT === $rule->rule_type ) {
+			$rule->apply_to        = self::APPLY_ALL_PRODUCTS;
+			$rule->buy_product_ids = array();
+			$rule->category_ids    = array();
+			$rule->buy_quantity    = 1;
+			$rule->discount_type   = self::DISCOUNT_FREE;
+		}
 
 		return $rule;
 	}
@@ -316,7 +385,7 @@ class Rule {
 	 * @return array
 	 */
 	public function to_db_array() {
-		return array(
+		$data = array(
 			'title'            => $this->title,
 			'rule_type'        => $this->rule_type,
 			'status'           => $this->status,
@@ -334,7 +403,14 @@ class Rule {
 			'start_date'       => $this->start_date,
 			'end_date'         => $this->end_date,
 			'conditions'       => wp_json_encode( $this->conditions ),
+			'tiers'            => $this->tiers ? wp_json_encode( $this->tiers ) : null,
+			'usage_limit'      => $this->usage_limit,
+			'exclusive'        => $this->exclusive ? 1 : 0,
 		);
+
+		$data['usage_limit_per_customer'] = $this->usage_limit_per_customer;
+
+		return $data;
 	}
 
 	/**
@@ -343,7 +419,7 @@ class Rule {
 	 * @return array
 	 */
 	public function to_array() {
-		return array(
+		$data = array(
 			'id'               => $this->id,
 			'title'            => $this->title,
 			'rule_type'        => $this->rule_type,
@@ -366,7 +442,14 @@ class Rule {
 			'orders_count'     => (int) $this->orders_count,
 			'revenue'          => (float) $this->revenue_total,
 			'conditions'       => $this->conditions,
+			'tiers'            => $this->tiers,
+			'usage_limit'      => $this->usage_limit,
+			'exclusive'        => (bool) $this->exclusive,
 		);
+
+		$data['usage_limit_per_customer'] = $this->usage_limit_per_customer;
+
+		return $data;
 	}
 
 	/**
@@ -384,6 +467,8 @@ class Rule {
 			self::TYPE_BUY_X_GET_Y,
 			self::TYPE_BUY_CAT_GET_FREE,
 			self::TYPE_BUY_X_GET_X_DISCOUNTED,
+			self::TYPE_BUY_MIX_MATCH,
+			self::TYPE_SPEND_GET_GIFT,
 		);
 
 		if ( ! in_array( $this->rule_type, $valid_types, true ) ) {
@@ -394,7 +479,7 @@ class Rule {
 			return self::invalid( 'invalid_status', __( 'Invalid status.', 'bogofy' ) );
 		}
 
-		if ( ! in_array( $this->discount_type, array( self::DISCOUNT_FREE, self::DISCOUNT_PERCENTAGE ), true ) ) {
+		if ( ! in_array( $this->discount_type, array( self::DISCOUNT_FREE, self::DISCOUNT_PERCENTAGE, self::DISCOUNT_FIXED ), true ) ) {
 			return self::invalid( 'invalid_discount_type', __( 'Invalid discount type.', 'bogofy' ) );
 		}
 
@@ -408,6 +493,12 @@ class Rule {
 			return self::invalid( 'invalid_apply_to', __( 'Invalid product target.', 'bogofy' ) );
 		}
 
+		// Tiers first: the first tier is also the base quantities checked below.
+		$tiers_valid = $this->validate_tiers();
+		if ( true !== $tiers_valid ) {
+			return $tiers_valid;
+		}
+
 		if ( $this->buy_quantity < 1 ) {
 			return self::invalid( 'invalid_buy_quantity', __( 'Buy quantity must be at least 1.', 'bogofy' ) );
 		}
@@ -416,9 +507,36 @@ class Rule {
 			return self::invalid( 'invalid_free_quantity', __( 'Free quantity must be at least 1.', 'bogofy' ) );
 		}
 
+		// Mix & match: the free items come out of each set, so a set needs room for a paid one.
+		if ( self::TYPE_BUY_MIX_MATCH === $this->rule_type ) {
+			if ( $this->buy_quantity < 2 ) {
+				return self::invalid( 'invalid_buy_quantity', __( 'A mix & match set needs at least 2 items.', 'bogofy' ) );
+			}
+
+			if ( $this->free_quantity >= $this->buy_quantity ) {
+				return self::invalid( 'invalid_free_quantity', __( 'Free items must be fewer than the items in a set.', 'bogofy' ) );
+			}
+		}
+
 		if ( self::DISCOUNT_PERCENTAGE === $this->discount_type ) {
 			if ( $this->discount_value <= 0 || $this->discount_value > 100 ) {
 				return self::invalid( 'invalid_discount', __( 'Discount percentage must be between 1 and 100.', 'bogofy' ) );
+			}
+		}
+
+		foreach ( array( $this->usage_limit, $this->usage_limit_per_customer ) as $limit ) {
+			if ( null !== $limit && $limit < 1 ) {
+				return self::invalid( 'invalid_usage_limit', __( 'A usage limit must be at least 1, or empty for no limit.', 'bogofy' ) );
+			}
+		}
+
+		if ( self::DISCOUNT_FIXED === $this->discount_type ) {
+			if ( self::TYPE_BUY_X_GET_X_DISCOUNTED !== $this->rule_type ) {
+				return self::invalid( 'invalid_discount_type', __( 'A fixed amount off is only available for Buy X Get X Discounted rules.', 'bogofy' ) );
+			}
+
+			if ( $this->discount_value <= 0 ) {
+				return self::invalid( 'invalid_discount', __( 'Discount amount must be greater than zero.', 'bogofy' ) );
 			}
 		}
 
@@ -439,6 +557,16 @@ class Rule {
 
 		if ( $this->conditions['min_items'] < 0 ) {
 			return self::invalid( 'invalid_min_items', __( 'Minimum items cannot be negative.', 'bogofy' ) );
+		}
+
+		if ( self::TYPE_SPEND_GET_GIFT === $this->rule_type ) {
+			if ( $this->conditions['min_subtotal'] <= 0 ) {
+				return self::invalid( 'invalid_spend_threshold', __( 'Enter the amount customers must spend to get the gift.', 'bogofy' ) );
+			}
+
+			if ( empty( $this->free_product_ids ) ) {
+				return self::invalid( 'invalid_gift_products', __( 'Choose at least one gift product.', 'bogofy' ) );
+			}
 		}
 
 		return true;
@@ -527,6 +655,51 @@ class Rule {
 	}
 
 	/**
+	 * A stored or submitted usage limit: null when empty, otherwise an integer.
+	 *
+	 * Negative values are kept so validate() can reject them.
+	 *
+	 * @param mixed $value Raw value.
+	 *
+	 * @return int|null
+	 */
+	private static function limit_value( $value ) {
+		if ( null === $value || '' === $value ) {
+			return null;
+		}
+
+		return (int) $value;
+	}
+
+	/**
+	 * The discount this rule takes off one unit at the given price.
+	 *
+	 * A fixed amount never exceeds the price, so a line can't go below zero.
+	 * Buy X Get X Discounted rules apply their value as a percentage unless it
+	 * is a fixed amount, even when stored as "free": rules saved that way by
+	 * the edit form have always been priced from their value.
+	 *
+	 * @since 2.3.0
+	 *
+	 * @param float $price Unit price before the discount.
+	 *
+	 * @return float
+	 */
+	public function discount_amount( $price ) {
+		$price = max( 0.0, (float) $price );
+
+		if ( self::DISCOUNT_FIXED === $this->discount_type ) {
+			return min( (float) $this->discount_value, $price );
+		}
+
+		if ( self::DISCOUNT_FREE === $this->discount_type && self::TYPE_BUY_X_GET_X_DISCOUNTED !== $this->rule_type ) {
+			return $price;
+		}
+
+		return ( $price * (float) $this->discount_value ) / 100;
+	}
+
+	/**
 	 * Whether the rule excludes anything, so callers can skip product lookups.
 	 *
 	 * @since 2.2.0
@@ -579,8 +752,88 @@ class Rule {
 	 * @return bool
 	 */
 	public function offers_gift_choice() {
-		return in_array( $this->rule_type, array( self::TYPE_BUY_X_GET_Y, self::TYPE_BUY_CAT_GET_FREE ), true )
-			&& count( $this->gift_product_ids() ) > 1;
+		return $this->grants_gift_product() && count( $this->gift_product_ids() ) > 1;
+	}
+
+	/**
+	 * Whether the rule grants gifts from its own gift product list.
+	 *
+	 * @since 2.3.0
+	 *
+	 * @return bool
+	 */
+	public function grants_gift_product() {
+		return in_array( $this->rule_type, array( self::TYPE_BUY_X_GET_Y, self::TYPE_BUY_CAT_GET_FREE, self::TYPE_SPEND_GET_GIFT ), true );
+	}
+
+	/**
+	 * Whether the rule discounts lines already in the cart instead of adding gift lines.
+	 *
+	 * @since 2.3.0
+	 *
+	 * @return bool
+	 */
+	public function discounts_in_place() {
+		return in_array( $this->rule_type, array( self::TYPE_BUY_X_GET_X_DISCOUNTED, self::TYPE_BUY_MIX_MATCH ), true );
+	}
+
+	/**
+	 * Check the tiers: supported type, a free quantity each, increasing buy quantities.
+	 *
+	 * @return true|\WP_Error
+	 */
+	private function validate_tiers() {
+		if ( ! $this->tiers ) {
+			return true;
+		}
+
+		if ( ! in_array( $this->rule_type, array( self::TYPE_BUY_X_GET_X, self::TYPE_BUY_X_GET_X_DISCOUNTED ), true ) ) {
+			return self::invalid( 'invalid_tiers', __( 'Tiers are only available for Buy X Get X rules.', 'bogofy' ) );
+		}
+
+		$previous_buy = 0;
+
+		foreach ( $this->tiers as $tier ) {
+			if ( $tier['buy'] < 1 || $tier['free'] < 1 ) {
+				return self::invalid( 'invalid_tiers', __( 'Each tier needs a buy and a free quantity of at least 1.', 'bogofy' ) );
+			}
+
+			if ( $tier['buy'] <= $previous_buy ) {
+				return self::invalid( 'invalid_tiers', __( 'Each tier must need more items than the one before it.', 'bogofy' ) );
+			}
+
+			$previous_buy = $tier['buy'];
+		}
+
+		return true;
+	}
+
+	/**
+	 * Normalise stored or submitted tiers into a list of integer buy/free pairs.
+	 *
+	 * Order is kept as given, so validate() can reject tiers that aren't increasing.
+	 *
+	 * @param array $raw Raw tiers.
+	 *
+	 * @return array<int,array{buy:int,free:int}>
+	 */
+	private static function normalize_tiers( array $raw ) {
+		$tiers = array();
+
+		foreach ( $raw as $tier ) {
+			$tier = (array) $tier;
+
+			if ( ! isset( $tier['buy'], $tier['free'] ) ) {
+				continue;
+			}
+
+			$tiers[] = array(
+				'buy'  => absint( $tier['buy'] ),
+				'free' => absint( $tier['free'] ),
+			);
+		}
+
+		return $tiers;
 	}
 
 	/**
@@ -610,6 +863,8 @@ class Rule {
 			self::TYPE_BUY_X_GET_Y            => __( 'Buy X Get Y Free', 'bogofy' ),
 			self::TYPE_BUY_CAT_GET_FREE       => __( 'Buy from Category Get Free', 'bogofy' ),
 			self::TYPE_BUY_X_GET_X_DISCOUNTED => __( 'Buy X Get X Discounted', 'bogofy' ),
+			self::TYPE_BUY_MIX_MATCH          => __( 'Mix & Match', 'bogofy' ),
+			self::TYPE_SPEND_GET_GIFT         => __( 'Spend X Get a Gift', 'bogofy' ),
 		);
 
 		return $labels[ $this->rule_type ] ?? $this->rule_type;
