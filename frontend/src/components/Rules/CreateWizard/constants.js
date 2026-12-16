@@ -26,6 +26,18 @@ export const ruleTypes = [
     desc: __("Extra identical items get a percentage discount.", "bogofy"),
     vis: "same",
   },
+  {
+    value: "buy_mix_match",
+    label: __("Mix & match", "bogofy"),
+    desc: __("Any N items from a group; the cheapest are free.", "bogofy"),
+    vis: "same",
+  },
+  {
+    value: "spend_get_gift",
+    label: __("Spend X, Get a gift", "bogofy"),
+    desc: __("Gift is added once the cart reaches a spend amount.", "bogofy"),
+    vis: "gift",
+  },
 ];
 
 export const defaultData = {
@@ -42,8 +54,11 @@ export const defaultData = {
   category_ids: [],
   max_free_qty: "",
   tiers: [],
+  usage_limit: "",
+  usage_limit_per_customer: "",
   message_template: "",
   priority: 10,
+  exclusive: false,
   start_date: "",
   end_date: "",
   conditions: emptyConditions,

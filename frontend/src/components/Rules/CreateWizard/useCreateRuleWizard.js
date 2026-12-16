@@ -6,6 +6,7 @@ import { goToAdmin } from "../../../utils/navigation";
 import { defaultData } from "./constants";
 import { validateConditions, conditionsToPayload } from "../CartConditions";
 import { validateTiers, TIERED_TYPES } from "../TierEditor";
+import { discountError } from "@/utils/discount";
 
 /**
  * Encapsulates all state and behaviour for the create-rule wizard.
@@ -28,7 +29,10 @@ export function useCreateRuleWizard() {
   const { success, error } = useNotification();
 
   const needsGiftProduct = (ruleType) =>
-    ruleType === "buy_x_get_y" || ruleType === "buy_cat_get_free";
+    ruleType === "buy_x_get_y" ||
+    ruleType === "buy_cat_get_free" ||
+    ruleType === "spend_get_gift";
+  const isSpend = formData.rule_type === "spend_get_gift";
 
   const validate = useCallback(() => {
     const errs = {};
@@ -36,6 +40,17 @@ export function useCreateRuleWizard() {
       errs.title = __("Rule name is required", "bogofy");
     if (
       step >= 2 &&
+      isSpend &&
+      !(Number(formData.conditions.min_subtotal) > 0)
+    ) {
+      errs.min_subtotal = __(
+        "Enter the amount customers must spend to get the gift",
+        "bogofy",
+      );
+    }
+    if (
+      step >= 2 &&
+      !isSpend &&
       formData.apply_to === "specific_products" &&
       selectedBuyProducts.length === 0
     ) {
@@ -43,6 +58,7 @@ export function useCreateRuleWizard() {
     }
     if (
       step >= 2 &&
+      !isSpend &&
       formData.apply_to === "specific_categories" &&
       selectedCategories.length === 0
     ) {
@@ -55,12 +71,23 @@ export function useCreateRuleWizard() {
     ) {
       errs.free_products = __("Select at least one gift product", "bogofy");
     }
-    if (
-      step >= 2 &&
-      formData.rule_type === "buy_x_get_x_discounted" &&
-      (formData.discount_value <= 0 || formData.discount_value > 100)
-    ) {
-      errs.discount_value = __("Enter a discount between 1 and 100", "bogofy");
+    if (step >= 2 && formData.rule_type === "buy_mix_match") {
+      if (formData.buy_quantity < 2) {
+        errs.buy_quantity = __("A set needs at least 2 items", "bogofy");
+      } else if (formData.free_quantity >= formData.buy_quantity) {
+        errs.free_quantity = __(
+          "Fewer items than the set must get the discount",
+          "bogofy",
+        );
+      }
+    }
+    const discountProblem =
+      (formData.rule_type === "buy_x_get_x_discounted" ||
+        (formData.rule_type === "buy_mix_match" &&
+          formData.discount_type === "percentage")) &&
+      discountError(formData.discount_type, formData.discount_value);
+    if (step >= 2 && discountProblem) {
+      errs.discount_value = discountProblem;
     }
     if (step >= 3) {
       Object.assign(errs, validateConditions(formData.conditions));
@@ -75,6 +102,7 @@ export function useCreateRuleWizard() {
   }, [
     formData,
     step,
+    isSpend,
     selectedBuyProducts,
     selectedFreeProducts,
     selectedCategories,
