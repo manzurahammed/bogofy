@@ -19,6 +19,7 @@ use Bogofy\Frontend\CartDisplay;
 use Bogofy\Frontend\CartNudges;
 use Bogofy\Frontend\StoreApi;
 use Bogofy\Models\RuleRepository;
+use Bogofy\Orders\OrderDisplay;
 use Bogofy\Orders\OrderTracker;
 use Bogofy\Orders\UsageLimits;
 use Bogofy\Database\Migrator;
@@ -241,6 +242,11 @@ class Plugin {
 		$this->loader->register_filter( 'bogofy_rule_is_eligible', $usage_limits, 'filter_eligibility', 10, 3 );
 		$this->loader->register_action( 'woocommerce_after_checkout_validation', $usage_limits, 'checkout_validation', 10, 2 );
 		$this->loader->register_action( 'woocommerce_store_api_cart_errors', $usage_limits, 'store_api_validation', 10, 1 );
+
+		// Order display: the gift label in emails and My Account, the rule in the admin.
+		$order_display = new OrderDisplay( $this->container->get( RuleRepository::class ) );
+		$this->loader->register_filter( 'woocommerce_order_item_get_formatted_meta_data', $order_display, 'add_gift_label', 10, 2 );
+		$this->loader->register_action( 'woocommerce_after_order_itemmeta', $order_display, 'render_admin_rule', 10, 2 );
 
 		// Storefront styles + block cart/checkout script.
 		$assets = $this->container->get( Assets::class );
