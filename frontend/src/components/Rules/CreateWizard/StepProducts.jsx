@@ -17,6 +17,7 @@ function StepProducts({
   errors,
 }) {
   const isSpend = formData.rule_type === "spend_get_gift";
+  const isMixMatch = formData.rule_type === "buy_mix_match";
   const showFreeSelector =
     isSpend ||
     formData.rule_type === "buy_x_get_y" ||
@@ -71,7 +72,9 @@ function StepProducts({
       {!isSpend && (
         <div className="bogo-wizard__card">
           <div className="bogo-wizard__title">
-            {__("Trigger products", "bogofy")}{" "}
+            {isMixMatch
+              ? __("Product group", "bogofy")
+              : __("Trigger products", "bogofy")}{" "}
             <span
               style={{
                 color: "var(--muted)",
@@ -79,14 +82,21 @@ function StepProducts({
                 fontSize: 13,
               }}
             >
-              {__("· “Buy X”", "bogofy")}
+              {isMixMatch
+                ? __("· “Any N”", "bogofy")
+                : __("· “Buy X”", "bogofy")}
             </span>
           </div>
           <div className="bogo-wizard__subtitle">
-            {__(
-              "Customer must add these to cart for the offer to apply.",
-              "bogofy",
-            )}
+            {isMixMatch
+              ? __(
+                  "Any mix of these counts toward a set; the cheapest items in the cart get the discount.",
+                  "bogofy",
+                )
+              : __(
+                  "Customer must add these to cart for the offer to apply.",
+                  "bogofy",
+                )}
           </div>
 
           <div
@@ -143,7 +153,9 @@ function StepProducts({
 
           <div className="bogo-row" style={{ gap: 10, marginTop: 8 }}>
             <label className="bogo-form-label" style={{ margin: 0 }}>
-              {__("Minimum quantity to trigger", "bogofy")}
+              {isMixMatch
+                ? __("Items per set", "bogofy")
+                : __("Minimum quantity to trigger", "bogofy")}
             </label>
             <input
               type="number"
@@ -162,6 +174,43 @@ function StepProducts({
               {__("items in cart", "bogofy")}
             </span>
           </div>
+          {errors.buy_quantity && (
+            <div className="bogo-form-error">{errors.buy_quantity}</div>
+          )}
+
+          {isMixMatch && (
+            <>
+              <div className="bogo-row" style={{ gap: 10, marginTop: 14 }}>
+                <label
+                  className="bogo-form-label"
+                  style={{ margin: 0 }}
+                  htmlFor="bogo-wizard-mix-free"
+                >
+                  {__("Cheapest items per set", "bogofy")}
+                </label>
+                <input
+                  id="bogo-wizard-mix-free"
+                  type="number"
+                  className="bogo-form-input"
+                  style={{ width: 70, textAlign: "center" }}
+                  min="1"
+                  value={formData.free_quantity}
+                  onChange={(e) =>
+                    setFormData((p) => ({
+                      ...p,
+                      free_quantity: Number(e.target.value),
+                    }))
+                  }
+                />
+                <span style={{ color: "var(--muted)", fontSize: 12 }}>
+                  {__("get the discount", "bogofy")}
+                </span>
+              </div>
+              {errors.free_quantity && (
+                <div className="bogo-form-error">{errors.free_quantity}</div>
+              )}
+            </>
+          )}
         </div>
       )}
 

@@ -75,6 +75,14 @@ const ruleTypes = [
     description: __("Buy N, get M at a percentage discount", "bogofy"),
   },
   {
+    value: "buy_mix_match",
+    label: __("Mix & Match", "bogofy"),
+    description: __(
+      "Any N items from a group; the cheapest are free or discounted",
+      "bogofy",
+    ),
+  },
+  {
     value: "spend_get_gift",
     label: __("Spend X, Get a Gift", "bogofy"),
     description: __(
@@ -223,8 +231,17 @@ export function RuleForm({
     if (formData.free_quantity < 1) {
       newErrors.free_quantity = __("Must be at least 1", "bogofy");
     }
+    if (formData.rule_type === "buy_mix_match") {
+      if (formData.buy_quantity < 2) {
+        newErrors.buy_quantity = __("A set needs at least 2 items", "bogofy");
+      } else if (formData.free_quantity >= formData.buy_quantity) {
+        newErrors.free_quantity = __("Must be fewer than the set", "bogofy");
+      }
+    }
     const discountProblem =
-      formData.rule_type === "buy_x_get_x_discounted" &&
+      (formData.rule_type === "buy_x_get_x_discounted" ||
+        (formData.rule_type === "buy_mix_match" &&
+          formData.discount_type === "percentage")) &&
       discountError(formData.discount_type, formData.discount_value);
     if (discountProblem) {
       newErrors.discount_value = discountProblem;
@@ -291,7 +308,10 @@ export function RuleForm({
     isSpend ||
     formData.rule_type === "buy_x_get_y" ||
     formData.rule_type === "buy_cat_get_free";
-  const showDiscountValue = formData.rule_type === "buy_x_get_x_discounted";
+  const isMixMatch = formData.rule_type === "buy_mix_match";
+  const showDiscountValue =
+    formData.rule_type === "buy_x_get_x_discounted" ||
+    (isMixMatch && formData.discount_type === "percentage");
   const isFixedDiscount = formData.discount_type === "fixed";
 
   return (
@@ -410,6 +430,26 @@ export function RuleForm({
             )}
           </div>
 
+          {isMixMatch && (
+            <div>
+              <label className="bogo-label" htmlFor="bogo-rule-mix-reward">
+                {__("Cheapest Items Get", "bogofy")}
+              </label>
+              <select
+                id="bogo-rule-mix-reward"
+                name="discount_type"
+                value={formData.discount_type}
+                onChange={handleChange}
+                className="bogo-select bogo-w-full"
+              >
+                <option value="free">{__("Free", "bogofy")}</option>
+                <option value="percentage">
+                  {__("A Percentage Off", "bogofy")}
+                </option>
+              </select>
+            </div>
+          )}
+
           {showDiscountValue && (
             <div>
               <label className="bogo-label" htmlFor="bogo-edit-discount-value">
@@ -430,28 +470,34 @@ export function RuleForm({
                     errors.discount_value && "bogo-border-danger-500",
                   )}
                 />
-                <select
-                  name="discount_type"
-                  aria-label={__("Discount type", "bogofy")}
-                  value={isFixedDiscount ? "fixed" : "percentage"}
-                  onChange={(e) =>
-                    setFormData((prev) => ({
-                      ...prev,
-                      discount_type: e.target.value,
-                      // A percentage is not an amount: ask for a new value.
-                      discount_value: "",
-                    }))
-                  }
-                  className="bogo-input"
-                >
-                  <option value="percentage">{__("% off", "bogofy")}</option>
-                  <option value="fixed">
-                    {
-                      /* translators: %s: currency symbol */
-                      sprintf(__("%s off", "bogofy"), currencySymbol)
+                {isMixMatch ? (
+                  <span className="bogo-text-sm bogo-text-gray-500">
+                    {__("% off", "bogofy")}
+                  </span>
+                ) : (
+                  <select
+                    name="discount_type"
+                    aria-label={__("Discount type", "bogofy")}
+                    value={isFixedDiscount ? "fixed" : "percentage"}
+                    onChange={(e) =>
+                      setFormData((prev) => ({
+                        ...prev,
+                        discount_type: e.target.value,
+                        // A percentage is not an amount: ask for a new value.
+                        discount_value: "",
+                      }))
                     }
-                  </option>
-                </select>
+                    className="bogo-input"
+                  >
+                    <option value="percentage">{__("% off", "bogofy")}</option>
+                    <option value="fixed">
+                      {
+                        /* translators: %s: currency symbol */
+                        sprintf(__("%s off", "bogofy"), currencySymbol)
+                      }
+                    </option>
+                  </select>
+                )}
               </div>
               {errors.discount_value && (
                 <p className="bogo-text-sm bogo-text-danger-500 bogo-mt-1">

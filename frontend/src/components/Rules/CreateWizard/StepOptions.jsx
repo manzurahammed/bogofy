@@ -17,6 +17,10 @@ function StepOptions({
   errors,
 }) {
   const set = (key, value) => setFormData((p) => ({ ...p, [key]: value }));
+  const isMixMatch = formData.rule_type === "buy_mix_match";
+  const showPercentage =
+    formData.rule_type === "buy_x_get_x_discounted" ||
+    (isMixMatch && formData.discount_type === "percentage");
   const isDiscounted = formData.rule_type === "buy_x_get_x_discounted";
   const isFixed = formData.discount_type === "fixed";
 
@@ -31,7 +35,27 @@ function StepOptions({
           )}
         </div>
 
-        {isDiscounted && (
+        {isMixMatch && (
+          <div style={{ marginTop: 16 }}>
+            <label className="bogo-form-label" htmlFor="bogo-wizard-mix-reward">
+              {__("Cheapest items get", "bogofy")}
+            </label>
+            <select
+              id="bogo-wizard-mix-reward"
+              className="bogo-form-input"
+              style={{ width: 200 }}
+              value={formData.discount_type}
+              onChange={(e) => set("discount_type", e.target.value)}
+            >
+              <option value="free">{__("Free", "bogofy")}</option>
+              <option value="percentage">
+                {__("A percentage off", "bogofy")}
+              </option>
+            </select>
+          </div>
+        )}
+
+        {showPercentage && (
           <div style={{ marginTop: 16 }}>
             <label className="bogo-form-label" htmlFor="bogo-discount-value">
               {__("Discount", "bogofy")}
@@ -48,32 +72,38 @@ function StepOptions({
                 value={formData.discount_value}
                 onChange={(e) => set("discount_value", e.target.value)}
               />
-              <select
-                className="bogo-form-select"
-                aria-label={__("Discount type", "bogofy")}
-                value={isFixed ? "fixed" : "percentage"}
-                onChange={(e) =>
-                  setFormData((p) => ({
-                    ...p,
-                    discount_type: e.target.value,
-                    // A percentage is not an amount: ask for a new value.
-                    discount_value: "",
-                  }))
-                }
-              >
-                <option value="percentage">
-                  {__("% off each discounted item", "bogofy")}
-                </option>
-                <option value="fixed">
-                  {
-                    /* translators: %s: currency symbol */
-                    sprintf(
-                      __("%s off each discounted item", "bogofy"),
-                      currencySymbol,
-                    )
+              {isDiscounted ? (
+                <select
+                  className="bogo-form-select"
+                  aria-label={__("Discount type", "bogofy")}
+                  value={isFixed ? "fixed" : "percentage"}
+                  onChange={(e) =>
+                    setFormData((p) => ({
+                      ...p,
+                      discount_type: e.target.value,
+                      // A percentage is not an amount: ask for a new value.
+                      discount_value: "",
+                    }))
                   }
-                </option>
-              </select>
+                >
+                  <option value="percentage">
+                    {__("% off each discounted item", "bogofy")}
+                  </option>
+                  <option value="fixed">
+                    {
+                      /* translators: %s: currency symbol */
+                      sprintf(
+                        __("%s off each discounted item", "bogofy"),
+                        currencySymbol,
+                      )
+                    }
+                  </option>
+                </select>
+              ) : (
+                <span style={{ color: "var(--muted)", fontSize: 12 }}>
+                  {__("% off each discounted item", "bogofy")}
+                </span>
+              )}
             </div>
             {errors.discount_value && (
               <div className="bogo-form-error">{errors.discount_value}</div>

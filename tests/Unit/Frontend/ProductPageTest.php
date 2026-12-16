@@ -167,4 +167,29 @@ class ProductPageTest extends TestCase {
 		$this->assertSame( 'Spend $75.00, get Tote FREE!', $this->call( 'get_default_message', $rule ) );
 		$this->assertSame( 'Over $75.00? Tote is on us', $this->call( 'parse_message_template', 'Over {min_spend}? {free_product} is on us', $rule ) );
 	}
+
+	/**
+	 * Mix & match advertises "any N", the cheapest free or at a percentage off.
+	 */
+	public function test_mix_match_messages() {
+		$free = Rule::from_request(
+			array(
+				'title'         => 'Mix',
+				'rule_type'     => Rule::TYPE_BUY_MIX_MATCH,
+				'buy_quantity'  => 3,
+				'free_quantity' => 1,
+				'discount_type' => Rule::DISCOUNT_FREE,
+			)
+		);
+
+		$this->assertSame( 'Buy any 3, cheapest free', $this->call( 'get_badge_label', $free ) );
+		$this->assertSame( 'Buy any 3, get the cheapest 1 FREE!', $this->call( 'get_default_message', $free ) );
+
+		$off                 = clone $free;
+		$off->discount_type  = Rule::DISCOUNT_PERCENTAGE;
+		$off->discount_value = 50;
+
+		$this->assertSame( 'Buy any 3, cheapest 50% off', $this->call( 'get_badge_label', $off ) );
+		$this->assertSame( 'Buy any 3, get the cheapest 1 at 50% OFF!', $this->call( 'get_default_message', $off ) );
+	}
 }

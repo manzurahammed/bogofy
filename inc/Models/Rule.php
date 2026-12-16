@@ -21,6 +21,7 @@ class Rule {
 	const TYPE_BUY_X_GET_Y            = 'buy_x_get_y';
 	const TYPE_BUY_CAT_GET_FREE       = 'buy_cat_get_free';
 	const TYPE_BUY_X_GET_X_DISCOUNTED = 'buy_x_get_x_discounted';
+	const TYPE_BUY_MIX_MATCH          = 'buy_mix_match';
 	const TYPE_SPEND_GET_GIFT         = 'spend_get_gift';
 
 	/**
@@ -443,6 +444,7 @@ class Rule {
 			self::TYPE_BUY_X_GET_Y,
 			self::TYPE_BUY_CAT_GET_FREE,
 			self::TYPE_BUY_X_GET_X_DISCOUNTED,
+			self::TYPE_BUY_MIX_MATCH,
 			self::TYPE_SPEND_GET_GIFT,
 		);
 
@@ -474,6 +476,17 @@ class Rule {
 
 		if ( $this->free_quantity < 1 ) {
 			return self::invalid( 'invalid_free_quantity', __( 'Free quantity must be at least 1.', 'bogofy' ) );
+		}
+
+		// Mix & match: the free items come out of each set, so a set needs room for a paid one.
+		if ( self::TYPE_BUY_MIX_MATCH === $this->rule_type ) {
+			if ( $this->buy_quantity < 2 ) {
+				return self::invalid( 'invalid_buy_quantity', __( 'A mix & match set needs at least 2 items.', 'bogofy' ) );
+			}
+
+			if ( $this->free_quantity >= $this->buy_quantity ) {
+				return self::invalid( 'invalid_free_quantity', __( 'Free items must be fewer than the items in a set.', 'bogofy' ) );
+			}
 		}
 
 		if ( self::DISCOUNT_PERCENTAGE === $this->discount_type ) {
@@ -725,6 +738,17 @@ class Rule {
 	}
 
 	/**
+	 * Whether the rule discounts lines already in the cart instead of adding gift lines.
+	 *
+	 * @since 2.3.0
+	 *
+	 * @return bool
+	 */
+	public function discounts_in_place() {
+		return in_array( $this->rule_type, array( self::TYPE_BUY_X_GET_X_DISCOUNTED, self::TYPE_BUY_MIX_MATCH ), true );
+	}
+
+	/**
 	 * Decode JSON string to array.
 	 *
 	 * @param string $json JSON string.
@@ -751,6 +775,7 @@ class Rule {
 			self::TYPE_BUY_X_GET_Y            => __( 'Buy X Get Y Free', 'bogofy' ),
 			self::TYPE_BUY_CAT_GET_FREE       => __( 'Buy from Category Get Free', 'bogofy' ),
 			self::TYPE_BUY_X_GET_X_DISCOUNTED => __( 'Buy X Get X Discounted', 'bogofy' ),
+			self::TYPE_BUY_MIX_MATCH          => __( 'Mix & Match', 'bogofy' ),
 			self::TYPE_SPEND_GET_GIFT         => __( 'Spend X Get a Gift', 'bogofy' ),
 		);
 

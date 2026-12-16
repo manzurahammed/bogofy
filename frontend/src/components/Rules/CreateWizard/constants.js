@@ -27,6 +27,12 @@ export const ruleTypes = [
     vis: "same",
   },
   {
+    value: "buy_mix_match",
+    label: __("Mix & match", "bogofy"),
+    desc: __("Any N items from a group; the cheapest are free.", "bogofy"),
+    vis: "same",
+  },
+  {
     value: "spend_get_gift",
     label: __("Spend X, Get a gift", "bogofy"),
     desc: __("Gift is added once the cart reaches a spend amount.", "bogofy"),
