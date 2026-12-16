@@ -65,8 +65,22 @@ class Migrator {
 			self::migrate_to_1_2_0();
 		}
 
+		// Migration 1.3.0 - Add the exclusive column to bogo_rules.
+		if ( version_compare( $from_version, '1.3.0', '<' ) ) {
+			self::migrate_to_1_3_0();
+		}
+
+		// Migration 1.4.0 - Add the usage limit columns to bogo_rules.
+		if ( version_compare( $from_version, '1.4.0', '<' ) ) {
+			self::migrate_to_1_4_0();
+		}
+
+		// Migration 1.5.0 - Add the tiers column to bogo_rules.
+		if ( version_compare( $from_version, '1.5.0', '<' ) ) {
+			self::migrate_to_1_5_0();
+		}
+
 		// Migration 1.6.0 - Add the bogo_rule_stats table for daily per-rule stats.
-		// Versions 1.3.0 to 1.5.0 belong to other pending changes; dbDelta makes each step idempotent.
 		if ( version_compare( $from_version, '1.6.0', '<' ) ) {
 			self::migrate_to_1_6_0();
 		}
@@ -80,6 +94,42 @@ class Migrator {
 	 * @return void
 	 */
 	private static function migrate_to_1_6_0() {
+		Schema::create_tables();
+	}
+
+	/**
+	 * Migration to version 1.5.0.
+	 *
+	 * Adds the `tiers` column. Existing rows get NULL: no tiers, so current
+	 * rules keep their single repeating set.
+	 *
+	 * @return void
+	 */
+	private static function migrate_to_1_5_0() {
+		Schema::create_tables();
+	}
+
+	/**
+	 * Migration to version 1.4.0.
+	 *
+	 * Adds the `usage_limit` and `usage_limit_per_customer` columns. Existing
+	 * rows get NULL, which means no limit, so current rules keep applying.
+	 *
+	 * @return void
+	 */
+	private static function migrate_to_1_4_0() {
+		Schema::create_tables();
+	}
+
+	/**
+	 * Migration to version 1.3.0.
+	 *
+	 * Adds the `exclusive` column to the rules table. Existing rows get the
+	 * default 0, so every current rule keeps stacking as before.
+	 *
+	 * @return void
+	 */
+	private static function migrate_to_1_3_0() {
 		Schema::create_tables();
 	}
 

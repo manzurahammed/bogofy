@@ -24,6 +24,13 @@ class Assets {
 	const CART_HANDLE = 'bogofy-cart-blocks';
 
 	/**
+	 * Handle for the storefront stylesheet.
+	 *
+	 * @var string
+	 */
+	const STYLE_HANDLE = 'bogofy-storefront';
+
+	/**
 	 * Enqueue the storefront stylesheet and, on the cart/checkout, the block script.
 	 *
 	 * @return void
@@ -34,11 +41,28 @@ class Assets {
 		}
 
 		wp_enqueue_style(
-			'bogofy-storefront',
+			self::STYLE_HANDLE,
 			BOGO_PLUGIN_URL . 'assets/css/storefront.css',
 			array(),
 			$this->version( 'assets/css/storefront.css' )
 		);
+
+		// Offer countdowns tick on product pages that show offer messages.
+		if (
+			Settings::get( 'show_countdown' )
+			&& Settings::get( 'show_product_page_messages' )
+			&& function_exists( 'is_product' )
+			&& is_product()
+		) {
+			wp_enqueue_script(
+				Countdown::SCRIPT_HANDLE,
+				BOGO_PLUGIN_URL . 'assets/build/countdown.js',
+				array( 'wp-i18n' ),
+				$this->version( 'assets/build/countdown.js' ),
+				true
+			);
+			wp_set_script_translations( Countdown::SCRIPT_HANDLE, 'bogofy' );
+		}
 
 		// Block cart/checkout integration: only where those blocks render and when
 		// the cart gift styling or the cart nudges are enabled.
