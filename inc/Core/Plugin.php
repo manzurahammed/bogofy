@@ -11,6 +11,7 @@ use Bogofy\Admin\Admin;
 use Bogofy\Admin\RestApi;
 use Bogofy\Admin\ScheduleNotifier;
 use Bogofy\Cart\CartHandler;
+use Bogofy\Cart\CouponStacking;
 use Bogofy\Cart\DiscountApplier;
 use Bogofy\Cart\EligibilityChecker;
 use Bogofy\Cart\FreeItemManager;
@@ -261,6 +262,13 @@ class Plugin {
 
 		// Price free/discounted items during totals calculation only.
 		$this->loader->register_action( 'woocommerce_before_calculate_totals', $cart_handler, 'apply_bogo_prices', 10, 1 );
+
+		// "Stack with coupon codes" off: coupons skip the lines an offer uses.
+		$coupon_stacking = new CouponStacking();
+		$this->loader->register_filter( 'woocommerce_coupon_get_items_to_apply', $coupon_stacking, 'filter_items_to_apply', 10, 1 );
+		if ( CouponStacking::needs_legacy_filter() ) {
+			$this->loader->register_filter( 'woocommerce_coupon_get_discount_amount', $coupon_stacking, 'filter_discount_amount', 10, 3 );
+		}
 
 		$this->loader->register_filter( 'woocommerce_cart_item_quantity', $cart_handler, 'filter_cart_item_quantity', 10, 3 );
 		$this->loader->register_filter( 'woocommerce_store_api_product_quantity_editable', $cart_handler, 'filter_quantity_editable', 10, 3 );

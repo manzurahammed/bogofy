@@ -485,5 +485,101 @@ namespace Bogofy\Tests\Unit\Cart {
 			$this->assertTrue( $handler->filter_quantity_editable( true, null, array( 'product_id' => 1 ) ) );
 			$this->assertTrue( $handler->filter_quantity_editable( true ) );
 		}
+
+		/**
+		 * A paid line and the line it earns.
+		 *
+		 * @param bool $with_gift Whether the gift line is in the cart.
+		 *
+		 * @return \WC_Cart
+		 */
+		private function offer_cart( $with_gift ) {
+			$cart                = new \WC_Cart();
+			$cart->cart_contents = array(
+				'paid'  => array(
+					'key'          => 'paid',
+					'product_id'   => 1,
+					'variation_id' => 0,
+					'quantity'     => 1,
+					'data'         => new \Bogo_Fake_Priced_Product( 20 ),
+				),
+				'other' => array(
+					'key'          => 'other',
+					'product_id'   => 2,
+					'variation_id' => 0,
+					'quantity'     => 1,
+					'data'         => new \Bogo_Fake_Priced_Product( 30 ),
+				),
+			);
+
+			if ( $with_gift ) {
+				$cart->cart_contents['gift'] = array(
+					'key'                      => 'gift',
+					'product_id'               => 1,
+					'variation_id'             => 0,
+					'quantity'                 => 1,
+					'data'                     => new \Bogo_Fake_Priced_Product( 20 ),
+					CartHandler::BOGO_ITEM_KEY => true,
+					CartHandler::BOGO_RULE_KEY => 5,
+				);
+			}
+
+			return $cart;
+		}
+
+		/**
+		 * Coupons skip the lines an offer uses when stacking is off, so the
+		 * paid line that earned the gift and the gift are marked; others aren't.
+		 */
+		public function test_totals_mark_the_lines_an_offer_uses() {
+			Functions\when( 'get_option' )->justReturn( array( 'enabled' => true ) );
+
+			$cart = $this->offer_cart( true );
+
+			$this->make_handler( array( $this->make_rule( Rule::TYPE_BUY_X_GET_X ) ) )->apply_bogo_prices( $cart );
+
+			$this->assertTrue( $cart->cart_contents['paid'][ CartHandler::BOGO_IN_OFFER_KEY ] );
+			$this->assertTrue( $cart->cart_contents['gift'][ CartHandler::BOGO_IN_OFFER_KEY ] );
+			$this->assertArrayNotHasKey( CartHandler::BOGO_IN_OFFER_KEY, $cart->cart_contents['other'] );
+		}
+
+		/**
+		 * A rule that gives nothing yet (no gift line) leaves its lines open to coupons,
+		 * and a mark from an earlier calculation goes.
+		 */
+		public function test_totals_leave_lines_unmarked_when_the_offer_gives_nothing() {
+			Functions\when( 'get_option' )->justReturn( array( 'enabled' => true ) );
+
+			$cart = $this->offer_cart( false );
+			$cart->cart_contents['paid'][ CartHandler::BOGO_IN_OFFER_KEY ] = true;
+
+			$this->make_handler( array( $this->make_rule( Rule::TYPE_BUY_X_GET_X ) ) )->apply_bogo_prices( $cart );
+
+			$this->assertArrayNotHasKey( CartHandler::BOGO_IN_OFFER_KEY, $cart->cart_contents['paid'] );
+		}
+
+		/**
+		 * A discount rule marks its paid lines once it discounts one of them.
+		 */
+		public function test_totals_mark_lines_of_a_discount_rule() {
+			Functions\when( 'get_option' )->justReturn( array( 'enabled' => true ) );
+
+			$cart = $this->offer_cart( false );
+			$cart->cart_contents['paid']['quantity'] = 2;
+
+			$this->make_handler( array( $this->make_rule( Rule::TYPE_BUY_X_GET_X_DISCOUNTED ) ) )->apply_bogo_prices( $cart );
+
+			$this->assertTrue( $cart->cart_contents['paid'][ CartHandler::BOGO_IN_OFFER_KEY ] );
+			$this->assertArrayNotHasKey( CartHandler::BOGO_IN_OFFER_KEY, $cart->cart_contents['other'] );
+		}
+
+		/**
+		 * The mark is recomputed on each calculation, never trusted from the session.
+		 */
+		public function test_session_item_drops_offer_mark() {
+			$item = $this->make_handler()->clean_session_item( array( CartHandler::BOGO_IN_OFFER_KEY => true ) );
+
+			$this->assertArrayNotHasKey( CartHandler::BOGO_IN_OFFER_KEY, $item );
+		}
 	}
 }

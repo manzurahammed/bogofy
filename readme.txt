@@ -173,6 +173,7 @@ Add the "Bogofy Offers" block, or the `[bogofy_offers]` shortcode. `[bogofy_offe
 * Fixed: the Cart block gift picker is hidden when gift details are turned off in Settings.
 * Fixed: switching a gift between variations that share stock works when one unit is left.
 * Fixed: cart nudges no longer promise more free items than the store can supply.
+* Fixed: with "Stack with coupon codes" turned off, coupons no longer discount the products in a BOGO offer (the gift and the items that earned it). Other products in the cart still get the coupon.
 * Developer: new hooks `bogofy_rule_saved`, `bogofy_rule_deleted` and `bogofy_schedule_email_recipients`. See the FAQ.
 * Developer: `EligibilityCheckerInterface` gains `get_qualifying_items()` and `get_minimum_unlock()`. `FreeItemManagerInterface` gains `supplyable()`. Third-party implementations must add them.
 * Database: rules gain `exclusive`, `usage_limit`, `usage_limit_per_customer` and `tiers` columns, and a new `bogo_rule_stats` table keeps daily stats. Both are added automatically on update. Existing rules work as before, and daily stats start from the update.
