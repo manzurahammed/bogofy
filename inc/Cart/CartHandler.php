@@ -64,6 +64,18 @@ class CartHandler {
 	const BOGO_GIFT_CHOICE_KEY = '_bogo_gift_choice';
 
 	/**
+	 * Cart item key marking a line that takes part in an offer now.
+	 *
+	 * Set while pricing on the gift and discounted lines and on the lines that
+	 * earned them, so coupons can leave them alone when stacking is off.
+	 *
+	 * @since 2.3.0
+	 *
+	 * @var string
+	 */
+	const BOGO_IN_OFFER_KEY = '_bogo_in_offer';
+
+	/**
 	 * Rule repository.
 	 *
 	 * @var RuleRepository
@@ -365,7 +377,7 @@ class CartHandler {
 			}
 
 			$cart_item['data']->set_price( (float) $cart->cart_contents[ $cart_item_key ][ self::BOGO_BASELINE_KEY ] );
-			unset( $cart->cart_contents[ $cart_item_key ][ self::BOGO_DISCOUNT_KEY ] );
+			unset( $cart->cart_contents[ $cart_item_key ][ self::BOGO_DISCOUNT_KEY ], $cart->cart_contents[ $cart_item_key ][ self::BOGO_IN_OFFER_KEY ] );
 
 			// Paid lines are re-claimed below; a stale claim would misattribute the order.
 			if ( ! self::is_bogo_item( $cart_item ) ) {
@@ -400,6 +412,44 @@ class CartHandler {
 		$claimed = array();
 		foreach ( $discounted_rules as $rule ) {
 			$claimed = $this->discount_applier->apply_discounted( $cart, $rule, $eligible[ (int) $rule->id ], $claimed );
+		}
+
+		$this->mark_offer_lines( $cart, $eligible );
+	}
+
+	/**
+	 * Mark the lines that take part in an offer now.
+	 *
+	 * A rule takes part once it has a gift line or a discounted line in the
+	 * cart; then its gift and discounted lines and the lines that earned them
+	 * are marked. A rule still short of a set marks nothing.
+	 *
+	 * @param \WC_Cart $cart     Cart object.
+	 * @param array    $eligible Eligible items of the rules in effect, by rule ID.
+	 *
+	 * @return void
+	 */
+	private function mark_offer_lines( $cart, array $eligible ) {
+		$applied = array();
+
+		foreach ( $cart->get_cart() as $cart_item_key => $cart_item ) {
+			if ( ! isset( $cart_item[ self::BOGO_RULE_KEY ] ) ) {
+				continue;
+			}
+
+			$rule_id = (int) $cart_item[ self::BOGO_RULE_KEY ];
+			if ( isset( $eligible[ $rule_id ] ) ) {
+				$applied[ $rule_id ] = true;
+				$cart->cart_contents[ $cart_item_key ][ self::BOGO_IN_OFFER_KEY ] = true;
+			}
+		}
+
+		foreach ( array_keys( $applied ) as $rule_id ) {
+			foreach ( array_keys( $eligible[ $rule_id ] ) as $cart_item_key ) {
+				if ( isset( $cart->cart_contents[ $cart_item_key ] ) ) {
+					$cart->cart_contents[ $cart_item_key ][ self::BOGO_IN_OFFER_KEY ] = true;
+				}
+			}
 		}
 	}
 
@@ -440,7 +490,7 @@ class CartHandler {
 	 * @return array
 	 */
 	public function clean_session_item( $cart_item ) {
-		unset( $cart_item[ self::BOGO_BASELINE_KEY ], $cart_item[ self::BOGO_DISCOUNT_KEY ] );
+		unset( $cart_item[ self::BOGO_BASELINE_KEY ], $cart_item[ self::BOGO_DISCOUNT_KEY ], $cart_item[ self::BOGO_IN_OFFER_KEY ] );
 
 		return $cart_item;
 	}
