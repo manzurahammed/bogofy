@@ -45,7 +45,7 @@ Run them in this order and don't stop at the first failure — collect every res
    Auto-fixable: `npm run lint:fix`.
 5. **Jest** (React UI tests under `frontend/__tests__/`):
    ```bash
-   npm test -- --passWithNoTests
+   npm test
    ```
 
 6. **Integration tests** (real WordPress + WooCommerce; needs a MySQL test DB, see `docs/TESTING.md`):
