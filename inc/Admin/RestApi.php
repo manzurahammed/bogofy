@@ -696,13 +696,29 @@ class RestApi {
 	 *
 	 * @param WP_REST_Request $request Request with optional `ids`, comma-separated; all rules when empty.
 	 *
-	 * @return WP_REST_Response
+	 * @return WP_REST_Response|WP_Error
 	 */
 	public function export_rules( WP_REST_Request $request ) {
-		$ids = array_filter( array_map( 'absint', explode( ',', (string) $request->get_param( 'ids' ) ) ) );
+		$ids   = array_unique( array_filter( array_map( 'absint', explode( ',', (string) $request->get_param( 'ids' ) ) ) ) );
+		$count = $ids ? count( $ids ) : $this->repository->get_count();
+
+		// An import takes at most MAX_RULES, so a bigger export couldn't be
+		// imported; say so rather than leave rules out of the file.
+		if ( $count > RuleTransfer::MAX_RULES ) {
+			return new WP_Error(
+				'too_many_rules',
+				sprintf(
+					/* translators: 1: number of rules, 2: most rules one export may hold */
+					__( 'You have %1$d rules, and one export holds at most %2$d. Select up to %2$d rules and use "Export selected", in batches.', 'bogofy' ),
+					$count,
+					RuleTransfer::MAX_RULES
+				),
+				array( 'status' => 400 )
+			);
+		}
 
 		if ( $ids ) {
-			$rules = array_values( array_filter( array_map( array( $this->repository, 'get' ), array_unique( $ids ) ) ) );
+			$rules = array_values( array_filter( array_map( array( $this->repository, 'get' ), $ids ) ) );
 		} else {
 			$rules = $this->repository->get_all(
 				array(

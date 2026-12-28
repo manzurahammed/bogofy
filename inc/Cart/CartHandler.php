@@ -193,13 +193,14 @@ class CartHandler {
 
 		$stack = $this->rule_stack->resolve( $cart, $rules );
 
-		foreach ( $stack['in_effect'] as $entry ) {
-			$this->discount_applier->sync( $cart, $entry['rule'], $entry['items'] );
-		}
-
-		// Ineligible rules, and rules an exclusive rule suppresses, lose their gifts.
+		// Ineligible rules, and rules an exclusive rule suppresses, lose their gifts
+		// first: RuleStack counted their stock as free for the rules in effect.
 		foreach ( $stack['not_in_effect'] as $rule ) {
 			$this->free_item_manager->remove_rule_items( $cart, $rule->id );
+		}
+
+		foreach ( $stack['in_effect'] as $entry ) {
+			$this->discount_applier->sync( $cart, $entry['rule'], $entry['items'] );
 		}
 
 		$this->syncing = false;

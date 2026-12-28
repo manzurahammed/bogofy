@@ -126,4 +126,89 @@ class PriorityTest extends IntegrationTestCase {
 
 		$this->assertSame( 30.0, $this->cart_total() );
 	}
+
+	/**
+	 * When an exclusive rule takes over and wants the last unit a lower rule's
+	 * gift holds, the old gift makes way and the new one arrives.
+	 */
+	public function test_exclusive_rule_can_take_the_last_unit_from_a_suppressed_gift() {
+		$shirt = $this->product( 18 );
+		$cap   = $this->product( 12, array( 'stock' => 1 ) );
+		$this->rule(
+			array(
+				'rule_type'        => Rule::TYPE_BUY_X_GET_Y,
+				'buy_product_ids'  => array( $shirt ),
+				'free_product_ids' => array( $cap ),
+				'buy_quantity'     => 2,
+				'priority'         => 1,
+				'exclusive'        => true,
+			)
+		);
+		$lower = $this->rule(
+			array(
+				'rule_type'        => Rule::TYPE_BUY_X_GET_Y,
+				'buy_product_ids'  => array( $shirt ),
+				'free_product_ids' => array( $cap ),
+				'priority'         => 2,
+			)
+		);
+
+		$this->fill_cart( array( $shirt => 1 ) );
+		$this->assertSame( array( $cap => 1 ), $this->gifts(), 'The lower rule gives the only cap.' );
+		$this->assertSame( $lower->id, (int) $this->gift_lines()[0]['_bogo_rule_id'] );
+
+		// A quantity change in the cart, which syncs the gifts once.
+		WC()->cart->set_quantity( $this->paid_lines( $shirt )[0]['key'], 2 );
+		$this->recalculate();
+
+		$this->assertSame( array( $cap => 1 ), $this->gifts(), 'The exclusive rule now gives the cap.' );
+		$this->assertNotSame( $lower->id, (int) $this->gift_lines()[0]['_bogo_rule_id'] );
+	}
+
+	/**
+	 * An exclusive discount rule whose lines a higher rule already discounts
+	 * gives nothing, so it must not take other offers away.
+	 */
+	public function test_exclusive_discount_rule_with_every_line_claimed_leaves_other_offers_on() {
+		$shirt  = $this->product( 20 );
+		$hoodie = $this->product( 45 );
+		$cap    = $this->product( 12 );
+		$base   = array(
+			'rule_type'       => Rule::TYPE_BUY_X_GET_X_DISCOUNTED,
+			'buy_product_ids' => array( $shirt ),
+			'buy_quantity'    => 2,
+			'discount_type'   => Rule::DISCOUNT_PERCENTAGE,
+		);
+		$this->rule(
+			$base + array(
+				'discount_value' => 50,
+				'priority'       => 1,
+			)
+		);
+		$this->rule(
+			$base + array(
+				'discount_value' => 25,
+				'priority'       => 2,
+				'exclusive'      => true,
+			)
+		);
+		$this->rule(
+			array(
+				'rule_type'        => Rule::TYPE_BUY_X_GET_Y,
+				'buy_product_ids'  => array( $hoodie ),
+				'free_product_ids' => array( $cap ),
+				'priority'         => 3,
+			)
+		);
+
+		$this->fill_cart(
+			array(
+				$shirt  => 2,
+				$hoodie => 1,
+			)
+		);
+
+		$this->assertSame( array( $cap => 1 ), $this->gifts() );
+		$this->assertSame( 75.0, $this->cart_total() );
+	}
 }
