@@ -349,7 +349,7 @@ namespace Bogofy\Tests\Unit\Orders {
 				->with(
 					\Mockery::on(
 						static function ( $args ) {
-							return true === $args['paginate'] && OrderTracker::RECORDED_META === $args['meta_query'][0]['key'];
+							return true === $args['paginate'] && OrderTracker::RECORDED_META === $args['meta_key'] && 'EXISTS' === $args['meta_compare'];
 						}
 					)
 				)
