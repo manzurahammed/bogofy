@@ -177,16 +177,13 @@ class OrderTracker {
 	public static function count_recorded_orders() {
 		$result = wc_get_orders(
 			array(
-				'limit'      => 1,
-				'paginate'   => true,
-				'return'     => 'ids',
-				'status'     => 'any',
-				'meta_query' => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
-					array(
-						'key'     => self::RECORDED_META,
-						'compare' => 'EXISTS',
-					),
-				),
+				'limit'        => 1,
+				'paginate'     => true,
+				'return'       => 'ids',
+				'status'       => 'any',
+				// Top-level meta args, not meta_query: the posts order store ignores meta_query.
+				'meta_key'     => self::RECORDED_META, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
+				'meta_compare' => 'EXISTS',
 			)
 		);
 
