@@ -124,7 +124,11 @@ class RuleStack {
 			return false;
 		}
 
-		if ( ! $this->free_item_manager || $rule->discounts_in_place() ) {
+		if ( $rule->discounts_in_place() ) {
+			return $this->discounts_an_open_line( $cart, $rule, $items, $free_qty, $in_effect );
+		}
+
+		if ( ! $this->free_item_manager ) {
 			return true;
 		}
 
@@ -168,6 +172,36 @@ class RuleStack {
 		}
 
 		return false;
+	}
+
+	/**
+	 * Whether a discount rule would find a line to discount.
+	 *
+	 * Higher-priority discount rules take their lines first, and a line is
+	 * discounted by one rule only, so a rule whose lines are all taken gives
+	 * nothing. Claims are worked out as pricing makes them.
+	 *
+	 * @param \WC_Cart $cart      Cart object.
+	 * @param Rule     $rule      The discount rule.
+	 * @param array    $items     Its eligible cart items.
+	 * @param int      $free_qty  Units it would discount.
+	 * @param array    $in_effect Rules in effect so far, this one last.
+	 *
+	 * @return bool
+	 */
+	private function discounts_an_open_line( $cart, Rule $rule, $items, $free_qty, array $in_effect ) {
+		$claimed = array();
+
+		foreach ( $in_effect as $entry ) {
+			if ( $entry['rule'] === $rule || ! $entry['rule']->discounts_in_place() ) {
+				continue;
+			}
+
+			$quantity = $this->eligibility_checker->calculate_free_quantity( $entry['items'], $entry['rule'] );
+			$claimed  = array_merge( $claimed, array_keys( DiscountApplier::lines_to_claim( $cart, $entry['items'], $quantity, $claimed ) ) );
+		}
+
+		return array() !== DiscountApplier::lines_to_claim( $cart, $items, $free_qty, $claimed );
 	}
 
 	/**

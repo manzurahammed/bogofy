@@ -153,6 +153,12 @@ Add the "Bogofy Offers" block, or the `[bogofy_offers]` shortcode. `[bogofy_offe
 
 == Changelog ==
 
+= 2.3.1 =
+* Fixed: an exclusive offer taking over now gets the gift even when a lower-priority offer's gift held the last unit in stock.
+* Fixed: an exclusive discount offer whose items a higher-priority offer already discounts no longer switches off other offers.
+* Fixed: switching the dashboard chart to a shorter range while hovering it no longer breaks the dashboard.
+* Fixed: "Export all" with more than 1,000 rules now says so and asks you to export in batches, instead of leaving rules out of the file.
+
 = 2.3.0 =
 * New: "Spend X, get a gift" rules give a free gift once the cart subtotal reaches an amount.
 * New: mix & match rules. Buy any N from a set of products and the cheapest is free or discounted.
