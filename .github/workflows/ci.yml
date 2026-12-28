@@ -176,4 +176,4 @@ jobs:
         run: npm run lint
 
       - name: Run Jest tests (React UI)
-        run: npm test -- --passWithNoTests
+        run: npm test

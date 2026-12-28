@@ -1,13 +1,18 @@
 # Testing Bogofy
 
-There are two PHP test suites.
-
 | Suite | What it runs on | Command | Speed |
 |---|---|---|---|
-| Unit (`tests/Unit`) | Fake WordPress (Brain Monkey) | `composer run-script test` | ~1 s |
-| Integration (`tests/Integration`) | Real WordPress, WooCommerce and a MySQL database | `composer run-script test:integration` | ~10 s |
+| PHP unit (`tests/Unit`) | Fake WordPress (Brain Monkey) | `composer run-script test` | ~1 s |
+| PHP integration (`tests/Integration`) | Real WordPress, WooCommerce and a MySQL database | `composer run-script test:integration` | ~10 s |
+| JavaScript (`frontend/__tests__`) | Jest + Testing Library in jsdom | `npm test` | ~2 s |
 
-CI runs both on every push and pull request. It runs the integration suite twice: once with orders stored as posts, and once with WooCommerce's order tables (HPOS).
+CI runs all three on every push and pull request. It runs the integration suite twice: once with orders stored as posts, and once with WooCommerce's order tables (HPOS). The JavaScript job fails when there are no tests, so the suite can't quietly go empty.
+
+## JavaScript tests
+
+Tests live in `frontend/__tests__/` as `*.test.js` or `*.test.jsx`, and `@/` imports from `frontend/src/`. Jest's Babel settings are in `jest.config.js`, not in a `babel.config.js`, so the Vite build doesn't change.
+
+`@wordpress/i18n` resolves to the plugin's shim, as it does in the build. `frontend/__tests__/setup.js` gives that shim an untranslated `window.wp.i18n` with a working `sprintf`, so labels come out as an English-speaking shopper would see them.
 
 ## What the integration suite covers
 
