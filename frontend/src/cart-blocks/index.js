@@ -55,10 +55,13 @@ const formatSavings = (bogo) => {
 
   const factor = 10 ** unit;
   const abs = Math.abs(minor);
-  const whole = String(Math.floor(abs / factor)).replace(
-    /\B(?=(\d{3})+(?!\d))/g,
-    thousand,
-  );
+  // Group the integer digits in threes from the right ("1234567" -> "1,234,567").
+  const digits = String(Math.floor(abs / factor));
+  const groups = [];
+  for (let end = digits.length; end > 0; end -= 3) {
+    groups.unshift(digits.slice(Math.max(0, end - 3), end));
+  }
+  const whole = groups.join(thousand);
   const fraction = unit > 0 ? decimal + String(abs % factor).padStart(unit, "0") : "";
 
   return `${minor < 0 ? "-" : ""}${prefix}${whole}${fraction}${suffix}`;
@@ -190,7 +193,12 @@ const GiftPicker = ({ choice }) => {
  */
 const GiftPickers = ({ extensions, context }) => {
   const choices = extensions?.bogofy?.gift_choices;
-  if (context === "woocommerce/checkout" || !choices?.length) {
+  // Gift details are off in Settings: hide the picker, as the classic cart does.
+  if (
+    extensions?.bogofy?.show_gift === false ||
+    context === "woocommerce/checkout" ||
+    !choices?.length
+  ) {
     return null;
   }
 

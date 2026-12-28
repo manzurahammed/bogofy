@@ -39,6 +39,31 @@ interface EligibilityCheckerInterface {
 	public function meets_cart_minimums( $cart, Rule $rule );
 
 	/**
+	 * Get the cart items a rule targets, whether or not the cart meets its minimums.
+	 *
+	 * @since 2.3.0
+	 *
+	 * @param \WC_Cart $cart Cart object.
+	 * @param Rule     $rule Rule object.
+	 *
+	 * @return array Qualifying cart items keyed by cart item key.
+	 */
+	public function get_qualifying_items( $cart, Rule $rule );
+
+	/**
+	 * Project what a cart below the rule's minimums still needs, and what it earns.
+	 *
+	 * @since 2.3.0
+	 *
+	 * @param \WC_Cart $cart             Cart object.
+	 * @param array    $qualifying_items Result of get_qualifying_items().
+	 * @param Rule     $rule             Rule object.
+	 *
+	 * @return array{remaining:int,spend:float,free_qty:int}|null Null when there is nothing to nudge towards.
+	 */
+	public function get_minimum_unlock( $cart, $qualifying_items, Rule $rule );
+
+	/**
 	 * Check if the rule's exclusions rule out a product.
 	 *
 	 * @since 2.2.0

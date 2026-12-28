@@ -9,7 +9,9 @@ namespace Bogofy\Core;
 
 use Bogofy\Admin\Admin;
 use Bogofy\Admin\RestApi;
+use Bogofy\Admin\ScheduleNotifier;
 use Bogofy\Cart\CartHandler;
+use Bogofy\Cart\CouponStacking;
 use Bogofy\Cart\DiscountApplier;
 use Bogofy\Cart\EligibilityChecker;
 use Bogofy\Cart\FreeItemManager;
@@ -17,9 +19,14 @@ use Bogofy\Frontend\ProductPage;
 use Bogofy\Frontend\Assets;
 use Bogofy\Frontend\CartDisplay;
 use Bogofy\Frontend\CartNudges;
+use Bogofy\Frontend\OffersList;
 use Bogofy\Frontend\StoreApi;
+use Bogofy\Integrations\StringTranslation;
 use Bogofy\Models\RuleRepository;
+use Bogofy\Models\RuleStatsRepository;
+use Bogofy\Orders\OrderDisplay;
 use Bogofy\Orders\OrderTracker;
+use Bogofy\Orders\UsageLimits;
 use Bogofy\Database\Migrator;
 
 /**
@@ -92,7 +99,7 @@ class Plugin {
 		$this->container->set(
 			OrderTracker::class,
 			function ( Container $c ) {
-				return new OrderTracker( $c->get( RuleRepository::class ) );
+				return new OrderTracker( $c->get( RuleRepository::class ), new RuleStatsRepository() );
 			}
 		);
 
@@ -142,7 +149,7 @@ class Plugin {
 		$this->container->set(
 			RestApi::class,
 			function ( Container $c ) {
-				return new RestApi( $c->get( RuleRepository::class ) );
+				return new RestApi( $c->get( RuleRepository::class ), new RuleStatsRepository() );
 			}
 		);
 
@@ -150,6 +157,27 @@ class Plugin {
 			ProductPage::class,
 			function ( Container $c ) {
 				return new ProductPage( $c->get( RuleRepository::class ) );
+			}
+		);
+
+		$this->container->set(
+			StringTranslation::class,
+			function ( Container $c ) {
+				return new StringTranslation( $c->get( RuleRepository::class ) );
+			}
+		);
+
+		$this->container->set(
+			OffersList::class,
+			function ( Container $c ) {
+				return new OffersList( $c->get( RuleRepository::class ), $c->get( ProductPage::class ) );
+			}
+		);
+
+		$this->container->set(
+			ScheduleNotifier::class,
+			function ( Container $c ) {
+				return new ScheduleNotifier( $c->get( RuleRepository::class ) );
 			}
 		);
 
@@ -200,6 +228,17 @@ class Plugin {
 		// REST API.
 		$rest_api = $this->container->get( RestApi::class );
 		$this->loader->register_action( 'rest_api_init', $rest_api, 'register_routes' );
+
+		// WPML / Polylang: keep rule message templates registered for translation.
+		$string_translation = $this->container->get( StringTranslation::class );
+		$this->loader->register_action( 'bogofy_rule_saved', $string_translation, 'on_rule_saved', 10, 2 );
+		$this->loader->register_action( 'bogofy_rule_deleted', $string_translation, 'on_rule_deleted' );
+		$this->loader->register_action( 'admin_init', $string_translation, 'sync_strings' );
+
+		// Hourly check that emails the admin when scheduled rules start or end (setting, off by default).
+		$schedule_notifier = $this->container->get( ScheduleNotifier::class );
+		$this->loader->register_action( 'init', $schedule_notifier, 'schedule' );
+		$this->loader->register_action( ScheduleNotifier::CRON_HOOK, $schedule_notifier, 'check' );
 	}
 
 	/**
@@ -224,6 +263,13 @@ class Plugin {
 		// Price free/discounted items during totals calculation only.
 		$this->loader->register_action( 'woocommerce_before_calculate_totals', $cart_handler, 'apply_bogo_prices', 10, 1 );
 
+		// "Stack with coupon codes" off: coupons skip the lines an offer uses.
+		$coupon_stacking = new CouponStacking();
+		$this->loader->register_filter( 'woocommerce_coupon_get_items_to_apply', $coupon_stacking, 'filter_items_to_apply', 10, 1 );
+		if ( CouponStacking::needs_legacy_filter() ) {
+			$this->loader->register_filter( 'woocommerce_coupon_get_discount_amount', $coupon_stacking, 'filter_discount_amount', 10, 3 );
+		}
+
 		$this->loader->register_filter( 'woocommerce_cart_item_quantity', $cart_handler, 'filter_cart_item_quantity', 10, 3 );
 		$this->loader->register_filter( 'woocommerce_store_api_product_quantity_editable', $cart_handler, 'filter_quantity_editable', 10, 3 );
 		$this->loader->register_filter( 'woocommerce_get_cart_item_from_session', $cart_handler, 'clean_session_item', 10, 1 );
@@ -233,6 +279,18 @@ class Plugin {
 		$order_tracker = $this->container->get( OrderTracker::class );
 		$this->loader->register_action( 'woocommerce_checkout_create_order_line_item', $order_tracker, 'persist_line_meta', 20, 3 );
 		$this->loader->register_action( 'woocommerce_order_status_changed', $order_tracker, 'on_status_changed', 20, 4 );
+
+		// Usage limits: veto a rule at its total or per-customer limit, and stop
+		// checkout when that withdraws an offer the cart was using.
+		$usage_limits = new UsageLimits();
+		$this->loader->register_filter( 'bogofy_rule_is_eligible', $usage_limits, 'filter_eligibility', 10, 3 );
+		$this->loader->register_action( 'woocommerce_after_checkout_validation', $usage_limits, 'checkout_validation', 10, 2 );
+		$this->loader->register_action( 'woocommerce_store_api_cart_errors', $usage_limits, 'store_api_validation', 10, 1 );
+
+		// Order display: the gift label in emails and My Account, the rule in the admin.
+		$order_display = new OrderDisplay( $this->container->get( RuleRepository::class ) );
+		$this->loader->register_filter( 'woocommerce_order_item_get_formatted_meta_data', $order_display, 'add_gift_label', 10, 2 );
+		$this->loader->register_action( 'woocommerce_after_order_itemmeta', $order_display, 'render_admin_rule', 10, 2 );
 
 		// Storefront styles + block cart/checkout script.
 		$assets = $this->container->get( Assets::class );
@@ -259,5 +317,9 @@ class Plugin {
 		$this->loader->register_action( 'woocommerce_single_product_summary', $product_page, 'display_bogo_message', 25 );
 		// Anchor the loop strip to the image base (after the thumbnail, before the title).
 		$this->loader->register_action( 'woocommerce_before_shop_loop_item_title', $product_page, 'display_bogo_badge', 15 );
+
+		// [bogofy_offers] shortcode and the Bogofy Offers block (also needed in the editor).
+		$offers_list = $this->container->get( OffersList::class );
+		$this->loader->register_action( 'init', $offers_list, 'register' );
 	}
 }

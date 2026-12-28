@@ -64,6 +64,18 @@ class CartHandler {
 	const BOGO_GIFT_CHOICE_KEY = '_bogo_gift_choice';
 
 	/**
+	 * Cart item key marking a line that takes part in an offer now.
+	 *
+	 * Set while pricing on the gift and discounted lines and on the lines that
+	 * earned them, so coupons can leave them alone when stacking is off.
+	 *
+	 * @since 2.3.0
+	 *
+	 * @var string
+	 */
+	const BOGO_IN_OFFER_KEY = '_bogo_in_offer';
+
+	/**
 	 * Rule repository.
 	 *
 	 * @var RuleRepository
@@ -92,6 +104,13 @@ class CartHandler {
 	private $free_item_manager;
 
 	/**
+	 * Decides which active rules are in effect.
+	 *
+	 * @var RuleStack
+	 */
+	private $rule_stack;
+
+	/**
 	 * Flag to prevent recursion while syncing free items.
 	 *
 	 * @var bool
@@ -116,6 +135,7 @@ class CartHandler {
 		$this->eligibility_checker = $eligibility_checker;
 		$this->discount_applier    = $discount_applier;
 		$this->free_item_manager   = $free_item_manager;
+		$this->rule_stack          = new RuleStack( $eligibility_checker, $free_item_manager );
 	}
 
 	/**
@@ -128,19 +148,35 @@ class CartHandler {
 			return;
 		}
 
-		if ( $this->syncing ) {
-			return;
-		}
-
 		$cart = WC()->cart;
 
 		if ( ! $cart instanceof \WC_Cart ) {
 			return;
 		}
 
+		$this->sync_cart( $cart );
+	}
+
+	/**
+	 * Reconcile a cart's gift lines with the active rules.
+	 *
+	 * The work behind sync_free_items(), for any cart: the cart preview runs it
+	 * on a simulated cart so the shopper's cart is never touched.
+	 *
+	 * @since 2.3.0
+	 *
+	 * @param \WC_Cart $cart Cart object.
+	 *
+	 * @return void
+	 */
+	public function sync_cart( $cart ) {
+		if ( $this->syncing ) {
+			return;
+		}
+
 		// With the plugin off nothing prices the gifts, so they must leave the cart
 		// rather than be charged at full price.
-		$rules = Settings::is_enabled() ? $this->repository->get_active_rules() : array();
+		$rules = Settings::is_enabled() ? $this->repository->get_active_rules( true ) : array();
 
 		$this->syncing = true;
 
@@ -155,15 +191,15 @@ class CartHandler {
 		);
 		$this->free_item_manager->remove_items_for_inactive_rules( $cart, $active_rule_ids );
 
-		foreach ( $rules as $rule ) {
-			$eligible_items = $this->eligibility_checker->get_eligible_items( $cart, $rule );
+		$stack = $this->rule_stack->resolve( $cart, $rules );
 
-			if ( $this->is_rule_eligible( $cart, $rule, $eligible_items ) ) {
-				$this->discount_applier->sync( $cart, $rule, $eligible_items );
-			} else {
-				// Remove free items for this rule if no longer eligible.
-				$this->free_item_manager->remove_rule_items( $cart, $rule->id );
-			}
+		foreach ( $stack['in_effect'] as $entry ) {
+			$this->discount_applier->sync( $cart, $entry['rule'], $entry['items'] );
+		}
+
+		// Ineligible rules, and rules an exclusive rule suppresses, lose their gifts.
+		foreach ( $stack['not_in_effect'] as $rule ) {
+			$this->free_item_manager->remove_rule_items( $cart, $rule->id );
 		}
 
 		$this->syncing = false;
@@ -308,7 +344,7 @@ class CartHandler {
 			return;
 		}
 
-		$rules    = $this->repository->get_active_rules();
+		$rules    = $this->repository->get_active_rules( true );
 		$rule_map = array();
 		$eligible = array();
 		$syncing  = $this->syncing;
@@ -317,15 +353,15 @@ class CartHandler {
 		// sync, such as an applied coupon, so a vetoed rule's gifts go here too.
 		// The flag stops the removal hook from re-entering the sync.
 		$this->syncing = true;
-		foreach ( $rules as $rule ) {
-			$eligible_items = $this->eligibility_checker->get_eligible_items( $cart, $rule );
+		$stack         = $this->rule_stack->resolve( $cart, $rules );
 
-			if ( $this->is_rule_eligible( $cart, $rule, $eligible_items ) ) {
-				$rule_map[ (int) $rule->id ] = $rule;
-				$eligible[ (int) $rule->id ] = $eligible_items;
-			} else {
-				$this->free_item_manager->remove_rule_items( $cart, (int) $rule->id );
-			}
+		foreach ( $stack['in_effect'] as $entry ) {
+			$rule_map[ (int) $entry['rule']->id ] = $entry['rule'];
+			$eligible[ (int) $entry['rule']->id ] = $entry['items'];
+		}
+
+		foreach ( $stack['not_in_effect'] as $rule ) {
+			$this->free_item_manager->remove_rule_items( $cart, (int) $rule->id );
 		}
 		$this->syncing = $syncing;
 
@@ -341,7 +377,7 @@ class CartHandler {
 			}
 
 			$cart_item['data']->set_price( (float) $cart->cart_contents[ $cart_item_key ][ self::BOGO_BASELINE_KEY ] );
-			unset( $cart->cart_contents[ $cart_item_key ][ self::BOGO_DISCOUNT_KEY ] );
+			unset( $cart->cart_contents[ $cart_item_key ][ self::BOGO_DISCOUNT_KEY ], $cart->cart_contents[ $cart_item_key ][ self::BOGO_IN_OFFER_KEY ] );
 
 			// Paid lines are re-claimed below; a stale claim would misattribute the order.
 			if ( ! self::is_bogo_item( $cart_item ) ) {
@@ -361,53 +397,60 @@ class CartHandler {
 			}
 		}
 
-		// 3. "Buy X Get X Discounted" rules: highest priority wins per line, so
+		// 3. Rules that discount lines in place (Buy X Get X Discounted, mix &
+		// match): highest priority wins per line, so
 		// overlapping rules never overwrite each other. A single allocation pass
 		// processes rules in priority order and skips already-claimed lines.
+		// $rule_map is already in priority order (RuleStack::by_priority()).
 		$discounted_rules = array();
 		foreach ( $rule_map as $rule ) {
-			if ( \Bogofy\Models\Rule::TYPE_BUY_X_GET_X_DISCOUNTED === $rule->rule_type ) {
+			if ( $rule->discounts_in_place() ) {
 				$discounted_rules[] = $rule;
 			}
 		}
-
-		usort(
-			$discounted_rules,
-			static function ( $a, $b ) {
-				return (int) $a->priority <=> (int) $b->priority;
-			}
-		);
 
 		$claimed = array();
 		foreach ( $discounted_rules as $rule ) {
 			$claimed = $this->discount_applier->apply_discounted( $cart, $rule, $eligible[ (int) $rule->id ], $claimed );
 		}
+
+		$this->mark_offer_lines( $cart, $eligible );
 	}
 
 	/**
-	 * Whether a rule applies to the cart, after developer overrides.
+	 * Mark the lines that take part in an offer now.
 	 *
-	 * @param \WC_Cart            $cart           Cart object.
-	 * @param \Bogofy\Models\Rule $rule           Rule object.
-	 * @param array               $eligible_items Eligible cart items.
+	 * A rule takes part once it has a gift line or a discounted line in the
+	 * cart; then its gift and discounted lines and the lines that earned them
+	 * are marked. A rule still short of a set marks nothing.
 	 *
-	 * @return bool
+	 * @param \WC_Cart $cart     Cart object.
+	 * @param array    $eligible Eligible items of the rules in effect, by rule ID.
+	 *
+	 * @return void
 	 */
-	private function is_rule_eligible( $cart, $rule, $eligible_items ) {
-		/**
-		 * Filters whether a rule applies to the cart.
-		 *
-		 * Return false to veto a rule (its gifts are removed and it discounts
-		 * nothing) or true to force it. A forced rule with no qualifying items
-		 * earns no free units unless `bogofy_free_quantity` grants some.
-		 *
-		 * @since 2.2.0
-		 *
-		 * @param bool                $eligible Whether any cart item qualifies for the rule.
-		 * @param \Bogofy\Models\Rule $rule     Rule object.
-		 * @param \WC_Cart            $cart     Cart object.
-		 */
-		return (bool) apply_filters( 'bogofy_rule_is_eligible', ! empty( $eligible_items ), $rule, $cart );
+	private function mark_offer_lines( $cart, array $eligible ) {
+		$applied = array();
+
+		foreach ( $cart->get_cart() as $cart_item_key => $cart_item ) {
+			if ( ! isset( $cart_item[ self::BOGO_RULE_KEY ] ) ) {
+				continue;
+			}
+
+			$rule_id = (int) $cart_item[ self::BOGO_RULE_KEY ];
+			if ( isset( $eligible[ $rule_id ] ) ) {
+				$applied[ $rule_id ] = true;
+				$cart->cart_contents[ $cart_item_key ][ self::BOGO_IN_OFFER_KEY ] = true;
+			}
+		}
+
+		foreach ( array_keys( $applied ) as $rule_id ) {
+			foreach ( array_keys( $eligible[ $rule_id ] ) as $cart_item_key ) {
+				if ( isset( $cart->cart_contents[ $cart_item_key ] ) ) {
+					$cart->cart_contents[ $cart_item_key ][ self::BOGO_IN_OFFER_KEY ] = true;
+				}
+			}
+		}
 	}
 
 	/**
@@ -447,7 +490,7 @@ class CartHandler {
 	 * @return array
 	 */
 	public function clean_session_item( $cart_item ) {
-		unset( $cart_item[ self::BOGO_BASELINE_KEY ], $cart_item[ self::BOGO_DISCOUNT_KEY ] );
+		unset( $cart_item[ self::BOGO_BASELINE_KEY ], $cart_item[ self::BOGO_DISCOUNT_KEY ], $cart_item[ self::BOGO_IN_OFFER_KEY ] );
 
 		return $cart_item;
 	}

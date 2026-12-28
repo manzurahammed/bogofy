@@ -1,6 +1,13 @@
 import React from "react";
 import { __, sprintf } from "@wordpress/i18n";
 import { BoxIcon, GiftIcon, PowerIcon } from "../../Icons";
+import { TIERED_TYPES } from "../TierEditor";
+import {
+  discountAmountLabel,
+  formatPrice,
+  rewardLabel,
+  triggerLabel,
+} from "@/utils/discount";
 
 function ReviewBlock({ title, step, children }) {
   return (
@@ -43,15 +50,30 @@ function StepReview({
   isLoading,
 }) {
   const isCategoryTrigger = formData.apply_to === "specific_categories";
-  const isDiscounted = formData.rule_type === "buy_x_get_x_discounted";
+  const isDiscounted =
+    formData.rule_type === "buy_x_get_x_discounted" ||
+    (formData.rule_type === "buy_mix_match" &&
+      formData.discount_type === "percentage");
+  const isMixMatch = formData.rule_type === "buy_mix_match";
+  // Only these types add a separate gift product; the rest discount in place.
+  const grantsGift = [
+    "buy_x_get_y",
+    "buy_cat_get_free",
+    "spend_get_gift",
+  ].includes(formData.rule_type);
+  const minQuantity =
+    TIERED_TYPES.includes(formData.rule_type) && formData.tiers?.length > 0
+      ? formData.tiers[0].buy
+      : formData.buy_quantity;
+  const isSpend = formData.rule_type === "spend_get_gift";
   const conditions = formData.conditions || {};
   const excludedNames = [
     ...selectedExcludedProducts,
     ...selectedExcludedCategories,
   ].map((item) => item.name);
   const giftLabel = isDiscounted
-    ? /* translators: %d: discount percentage */
-      sprintf(__("%d%% off", "bogofy"), formData.discount_value)
+    ? /* translators: %s: amount off, e.g. "20%" or "$5.00" */
+      sprintf(__("%s off", "bogofy"), discountAmountLabel(formData))
     : __("100% off (Free)", "bogofy");
   return (
     <div className="bogo-wizard__card">
@@ -70,17 +92,32 @@ function StepReview({
           <div className="bogo-flow">
             {/* translators: %d: quantity */}
             <span className="bogo-flow__node">
-              <BoxIcon size={12} />{" "}
-              {sprintf(__("Buy %d", "bogofy"), formData.buy_quantity)}
+              <BoxIcon size={12} /> {triggerLabel(formData)}
             </span>
             <span className="bogo-flow__arrow">→</span>
             {/* translators: %d: quantity */}
             <span className="bogo-flow__node bogo-flow__node--get">
-              <GiftIcon size={12} />{" "}
-              {sprintf(__("Get %d free", "bogofy"), formData.free_quantity)}
+              <GiftIcon size={12} /> {rewardLabel(formData)}
             </span>
           </div>
         </ReviewBlock>
+        {TIERED_TYPES.includes(formData.rule_type) &&
+          formData.tiers?.length > 0 && (
+            <ReviewBlock title={__("Quantity tiers", "bogofy")} step="3">
+              <div style={{ fontSize: 12.5, lineHeight: 1.6 }}>
+                {formData.tiers.map((tier) => (
+                  <div key={tier.buy}>
+                    {sprintf(
+                      /* translators: 1: items to buy, 2: items rewarded */
+                      __("Buy %1$d → %2$d rewarded", "bogofy"),
+                      tier.buy,
+                      tier.free,
+                    )}
+                  </div>
+                ))}
+              </div>
+            </ReviewBlock>
+          )}
         <ReviewBlock title={__("Name", "bogofy")} step="1">
           <div
             style={{
@@ -92,69 +129,90 @@ function StepReview({
           </div>
         </ReviewBlock>
 
+        {isSpend ? (
+          <ReviewBlock title={__("Spend threshold", "bogofy")} step="2">
+            <div style={{ fontWeight: 600, fontSize: 13 }}>
+              {sprintf(
+                /* translators: %s: amount to spend */
+                __("Cart subtotal of %s or more", "bogofy"),
+                formatPrice(conditions.min_subtotal || 0),
+              )}
+            </div>
+          </ReviewBlock>
+        ) : (
+          <ReviewBlock
+            title={
+              isCategoryTrigger
+                ? __("Trigger categories", "bogofy")
+                : __("Trigger products", "bogofy")
+            }
+            step="2"
+          >
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+              {isCategoryTrigger && selectedCategories.length > 0 ? (
+                selectedCategories.map((c) => (
+                  <span key={c.id} className="bogo-product-pill">
+                    <span className="bogo-thumb" />
+                    {c.name}
+                  </span>
+                ))
+              ) : selectedBuyProducts.length > 0 ? (
+                selectedBuyProducts.map((p) => (
+                  <span key={p.id} className="bogo-product-pill">
+                    <span className="bogo-thumb" />
+                    {p.name}
+                  </span>
+                ))
+              ) : (
+                <span
+                  style={{
+                    color: "var(--muted)",
+                    fontSize: 12,
+                  }}
+                >
+                  {__("Any product", "bogofy")}
+                </span>
+              )}
+            </div>
+            {/* translators: %d: minimum quantity */}
+            <div
+              style={{
+                color: "var(--muted)",
+                fontSize: 11.5,
+                marginTop: 8,
+              }}
+            >
+              {sprintf(__("Min. qty: %d", "bogofy"), minQuantity)}
+            </div>
+          </ReviewBlock>
+        )}
         <ReviewBlock
           title={
-            isCategoryTrigger
-              ? __("Trigger categories", "bogofy")
-              : __("Trigger products", "bogofy")
+            grantsGift
+              ? __("Gift products", "bogofy")
+              : __("Discount", "bogofy")
           }
           step="2"
         >
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-            {isCategoryTrigger && selectedCategories.length > 0 ? (
-              selectedCategories.map((c) => (
-                <span key={c.id} className="bogo-product-pill">
-                  <span className="bogo-thumb" />
-                  {c.name}
-                </span>
-              ))
-            ) : selectedBuyProducts.length > 0 ? (
-              selectedBuyProducts.map((p) => (
-                <span key={p.id} className="bogo-product-pill">
-                  <span className="bogo-thumb" />
-                  {p.name}
-                </span>
-              ))
-            ) : (
-              <span
-                style={{
-                  color: "var(--muted)",
-                  fontSize: 12,
-                }}
-              >
-                {__("Any product", "bogofy")}
-              </span>
-            )}
-          </div>
-          {/* translators: %d: minimum quantity */}
-          <div
-            style={{
-              color: "var(--muted)",
-              fontSize: 11.5,
-              marginTop: 8,
-            }}
-          >
-            {sprintf(__("Min. qty: %d", "bogofy"), formData.buy_quantity)}
-          </div>
-        </ReviewBlock>
-        <ReviewBlock title={__("Gift products", "bogofy")} step="2">
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-            {selectedFreeProducts.length > 0 ? (
-              selectedFreeProducts.map((p) => (
-                <span key={p.id} className="bogo-product-pill">
-                  <span className="bogo-thumb" />
-                  {p.name}
-                </span>
-              ))
-            ) : (
-              <span style={{ color: "var(--muted)", fontSize: 12 }}>—</span>
-            )}
-          </div>
+          {grantsGift && (
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+              {selectedFreeProducts.length > 0 ? (
+                selectedFreeProducts.map((p) => (
+                  <span key={p.id} className="bogo-product-pill">
+                    <span className="bogo-thumb" />
+                    {p.name}
+                  </span>
+                ))
+              ) : (
+                <span style={{ color: "var(--muted)", fontSize: 12 }}>—</span>
+              )}
+            </div>
+          )}
           <div
             style={{
               color: "var(--accent-ink)",
               fontSize: 11.5,
-              marginTop: 8,
+              marginTop: grantsGift ? 8 : 0,
               fontWeight: 600,
             }}
           >
@@ -168,12 +226,28 @@ function StepReview({
             <div>
               {sprintf(__("Priority: %d", "bogofy"), formData.priority)}
             </div>
+            {formData.exclusive && (
+              <div>
+                {__("Exclusive: lower-priority rules don't apply", "bogofy")}
+              </div>
+            )}
             <div>
               {formData.max_free_qty
                 ? /* translators: %s: max free items */
                   sprintf(__("Max free: %s", "bogofy"), formData.max_free_qty)
                 : __("Max free: unlimited", "bogofy")}
             </div>
+            {(formData.usage_limit || formData.usage_limit_per_customer) && (
+              <div>
+                {sprintf(
+                  /* translators: 1: total uses, 2: uses per customer */
+                  __("Uses: %1$s total, %2$s per customer", "bogofy"),
+                  formData.usage_limit || __("unlimited", "bogofy"),
+                  formData.usage_limit_per_customer ||
+                    __("unlimited", "bogofy"),
+                )}
+              </div>
+            )}
             <div>
               {formData.start_date || formData.end_date
                 ? sprintf(
@@ -189,15 +263,17 @@ function StepReview({
 
         <ReviewBlock title={__("Cart conditions", "bogofy")} step="3">
           <div style={{ color: "var(--muted)", fontSize: 12, lineHeight: 1.6 }}>
-            <div>
-              {Number(conditions.min_subtotal) > 0
-                ? /* translators: %s: minimum cart subtotal */
-                  sprintf(
-                    __("Min. subtotal: %s", "bogofy"),
-                    conditions.min_subtotal,
-                  )
-                : __("Min. subtotal: none", "bogofy")}
-            </div>
+            {!isSpend && (
+              <div>
+                {Number(conditions.min_subtotal) > 0
+                  ? /* translators: %s: minimum cart subtotal */
+                    sprintf(
+                      __("Min. subtotal: %s", "bogofy"),
+                      conditions.min_subtotal,
+                    )
+                  : __("Min. subtotal: none", "bogofy")}
+              </div>
+            )}
             <div>
               {Number(conditions.min_items) > 0
                 ? /* translators: %s: minimum number of items */

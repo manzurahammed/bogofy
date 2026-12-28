@@ -1,6 +1,14 @@
 import React from "react";
 import { __ } from "@wordpress/i18n";
-import { HomeIcon, TagIcon, WandIcon, SettingsIcon, HelpIcon } from "../Icons";
+import {
+  HomeIcon,
+  TagIcon,
+  WandIcon,
+  SettingsIcon,
+  HelpIcon,
+  EyeIcon,
+  CalendarIcon,
+} from "../Icons";
 
 const logoUrl = `${window.bogoAdmin?.pluginUrl || ""}assets/images/bogo-logo.svg`;
 
@@ -64,6 +72,18 @@ function Sidebar() {
         Icon={WandIcon}
         active={isCreating}
         onClick={() => navigate("rules", "&action=create")}
+      />
+      <SbItem
+        label={__("Test a cart", "bogofy")}
+        Icon={EyeIcon}
+        active={currentTab === "cart-test"}
+        onClick={() => navigate("cart-test")}
+      />
+      <SbItem
+        label={__("Calendar", "bogofy")}
+        Icon={CalendarIcon}
+        active={currentTab === "calendar"}
+        onClick={() => navigate("calendar")}
       />
 
       <div className="bogo-sidebar__section">{__("System", "bogofy")}</div>

@@ -494,6 +494,59 @@
   margin-top: 5px;
 }
 
+/* ── Quantity tiers ── */
+.bogo-admin .bogo-tiers {
+  margin-top: 16px;
+}
+
+.bogo-admin .bogo-tiers__help {
+  font-size: 12px;
+  color: var(--muted);
+  margin: 0 0 10px;
+  line-height: 1.4;
+}
+
+.bogo-admin .bogo-tiers__row {
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.bogo-admin .bogo-tiers__label {
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+
+.bogo-admin .bogo-tiers__input {
+  width: 70px;
+  text-align: center;
+}
+
+.bogo-admin .bogo-tiers__remove,
+.bogo-admin .bogo-tiers__add {
+  background: none;
+  border: 0;
+  padding: 4px 6px;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.bogo-admin .bogo-tiers__remove {
+  font-size: 16px;
+  line-height: 1;
+  color: var(--muted);
+}
+
+.bogo-admin .bogo-tiers__remove:hover {
+  color: var(--danger-clr);
+}
+
+.bogo-admin .bogo-tiers__add {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--accent-ink);
+  padding-left: 0;
+}
+
 /* ── Status badges ── */
 .bogo-admin .bogo-status {
   display: inline-flex;
@@ -795,7 +848,6 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 10px;
 }
 
 .bogo-admin .bogo-type-card--selected {
@@ -803,7 +855,28 @@
   background: #fafaf9;
 }
 
+/* The radio stays focusable for keyboard and screen readers; the card shows its state. */
+.bogo-admin .bogo-type-card .bogo-type-card__input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+  opacity: 0;
+}
+
+.bogo-admin .bogo-type-card:has(.bogo-type-card__input:focus-visible) {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
 .bogo-admin .bogo-type-card .bogo-type-card__visual {
+  margin-bottom: 10px;
   height: 56px;
   border-radius: 10px;
   background: var(--chip);
@@ -831,12 +904,14 @@
 }
 
 .bogo-admin .bogo-type-card .bogo-type-card__title {
+  display: block;
   font-weight: 600;
   font-size: 13.5px;
   letter-spacing: -0.01em;
 }
 
 .bogo-admin .bogo-type-card .bogo-type-card__desc {
+  display: block;
   color: var(--muted);
   font-size: 11.5px;
   line-height: 1.4;
@@ -1261,6 +1336,592 @@
   padding: 16px 24px;
   font-size: 14px;
   color: var(--ink);
+}
+
+/* ── Test a cart ── */
+.bogo-admin .bogo-cart-test {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.bogo-admin .bogo-cart-test__heading {
+  margin: 0 0 12px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.bogo-admin .bogo-cart-test__subheading {
+  margin: 20px 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.bogo-admin .bogo-cart-test__items {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.bogo-admin .bogo-cart-test__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.bogo-admin .bogo-cart-test__item-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.bogo-admin .bogo-cart-test__qty {
+  width: 80px;
+  flex: none;
+}
+
+.bogo-admin .bogo-cart-test__run {
+  margin-top: 16px;
+}
+
+.bogo-admin .bogo-cart-test__error {
+  margin: 12px 0 0;
+  color: #b91c1c;
+  font-size: 13px;
+}
+
+.bogo-admin .bogo-cart-test__empty,
+.bogo-admin .bogo-cart-test__none {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.bogo-admin .bogo-cart-test__notice {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #fffbeb;
+  color: #b45309;
+  font-size: 13px;
+}
+
+.bogo-admin .bogo-cart-test__table {
+  width: 100%;
+}
+
+.bogo-admin .bogo-cart-test__table th,
+.bogo-admin .bogo-cart-test__table td {
+  padding: 10px 12px;
+}
+
+.bogo-admin .bogo-cart-test__row--gift td {
+  background: var(--accent-soft);
+}
+
+.bogo-admin .bogo-cart-test__tag {
+  margin-left: 8px;
+}
+
+.bogo-admin .bogo-cart-test__was {
+  color: var(--muted-2);
+}
+
+.bogo-admin .bogo-cart-test__saving {
+  color: var(--accent-ink);
+  font-size: 12px;
+}
+
+.bogo-admin .bogo-cart-test__totals {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px 16px;
+  margin: 16px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.bogo-admin .bogo-cart-test__totals dd {
+  margin: 0;
+  text-align: right;
+}
+
+.bogo-admin .bogo-cart-test__total {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.bogo-admin .bogo-cart-test__rules {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bogo-admin .bogo-cart-test__rule {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  font-size: 13px;
+}
+
+.bogo-admin .bogo-cart-test__rule-title {
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.bogo-admin .bogo-cart-test__rule-meta {
+  color: var(--muted);
+}
+
+@media (max-width: 960px) {
+  .bogo-admin .bogo-cart-test {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ── Rule export / import ── */
+.bogo-admin .bogo-rule__select {
+  margin: 0;
+  accent-color: var(--accent-ink);
+}
+
+.bogo-admin .bogo-transfer__file {
+  display: none;
+}
+
+.bogo-admin .bogo-transfer__summary {
+  margin: 0 0 12px;
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.bogo-admin .bogo-transfer__heading {
+  margin: 16px 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.bogo-admin .bogo-transfer__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bogo-admin .bogo-transfer__item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 6px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+.bogo-admin .bogo-transfer__item--warning {
+  background: #fffbeb;
+  color: #b45309;
+}
+
+.bogo-admin .bogo-transfer__item--error {
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.bogo-admin .bogo-transfer__detail {
+  font-size: 12px;
+}
+
+/* ── Dashboard performance trends ── */
+.bogo-admin .bogo-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.bogo-admin .bogo-trends {
+  margin: 18px 0;
+}
+
+.bogo-admin .bogo-trends__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.bogo-admin .bogo-trends__title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.bogo-admin .bogo-trends__desc {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.bogo-admin .bogo-trends__controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.bogo-admin .bogo-trends__summary {
+  display: flex;
+  gap: 32px;
+  margin: 16px 0 8px;
+}
+
+.bogo-admin .bogo-trends__figure {
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.bogo-admin .bogo-trends__figure-label {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.bogo-admin .bogo-trends__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 260px;
+  gap: 24px;
+  align-items: start;
+}
+
+.bogo-admin .bogo-trends__chart {
+  min-width: 0;
+}
+
+.bogo-admin .bogo-trends__note,
+.bogo-admin .bogo-trends__empty {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.bogo-admin .bogo-trends__subtitle {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.bogo-admin .bogo-trends__rules {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bogo-admin .bogo-trends__rule {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.bogo-admin .bogo-trends__rule:last-child {
+  border-bottom: 0;
+}
+
+.bogo-admin .bogo-trends__rule-title {
+  font-weight: 500;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.bogo-admin .bogo-trends__rule-stats {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.bogo-admin .bogo-trend-chart {
+  position: relative;
+  width: 100%;
+}
+
+.bogo-admin .bogo-trend-chart__svg {
+  display: block;
+  max-width: 100%;
+  cursor: crosshair;
+}
+
+.bogo-admin .bogo-trend-chart__svg:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.bogo-admin .bogo-trend-chart__tick {
+  font-size: 11px;
+  fill: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.bogo-admin .bogo-trend-chart__tip {
+  position: absolute;
+  pointer-events: none;
+  padding: 6px 10px;
+  background: #fff;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  box-shadow: var(--shadow-sm);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.bogo-admin .bogo-trend-chart__tip--left {
+  transform: translateX(-100%);
+}
+
+.bogo-admin .bogo-trend-chart__tip-date {
+  color: var(--muted);
+}
+
+.bogo-admin .bogo-trend-chart__tip-value {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.bogo-admin .bogo-trend-chart__swatch {
+  width: 12px;
+  height: 2px;
+  border-radius: 1px;
+  background: #0c6b46;
+}
+
+@media (max-width: 960px) {
+  .bogo-admin .bogo-trends__body {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ── Schedule calendar ── */
+.bogo-admin .bogo-calendar__nav {
+  display: flex;
+  gap: 6px;
+}
+
+.bogo-admin .bogo-calendar__month {
+  margin: 0 0 12px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.bogo-admin .bogo-calendar__grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  border-top: 1px solid var(--line);
+  border-left: 1px solid var(--line);
+}
+
+.bogo-admin .bogo-calendar__weekday {
+  padding: 6px 8px;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  background: #f9fafb;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.bogo-admin .bogo-calendar__day {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-height: 96px;
+  min-width: 0;
+  padding: 6px;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  background: #fff;
+}
+
+.bogo-admin .bogo-calendar__day--outside {
+  background: #fafaf9;
+}
+
+.bogo-admin .bogo-calendar__day--outside .bogo-calendar__date {
+  color: var(--muted-2);
+}
+
+.bogo-admin .bogo-calendar__date {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-2);
+}
+
+.bogo-admin .bogo-calendar__day--today .bogo-calendar__date {
+  display: inline-grid;
+  place-items: center;
+  align-self: flex-start;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--accent-ink);
+  color: #fff;
+}
+
+.bogo-admin .bogo-calendar__chip {
+  display: block;
+  width: 100%;
+  padding: 2px 6px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 4px;
+  font: inherit;
+  font-size: 11.5px;
+  line-height: 1.5;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.bogo-admin .bogo-calendar__chip--active {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.bogo-admin .bogo-calendar__chip--inactive {
+  background: #f3f3f1;
+  color: var(--muted);
+}
+
+.bogo-admin .bogo-calendar__chip--start {
+  box-shadow: inset 3px 0 0 currentColor;
+}
+
+.bogo-admin .bogo-calendar__chip--end {
+  box-shadow: inset -3px 0 0 currentColor;
+}
+
+.bogo-admin .bogo-calendar__chip--start.bogo-calendar__chip--end {
+  box-shadow:
+    inset 3px 0 0 currentColor,
+    inset -3px 0 0 currentColor;
+}
+
+.bogo-admin .bogo-calendar__chip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.bogo-admin .bogo-calendar__mark {
+  font-weight: 600;
+}
+
+.bogo-admin .bogo-calendar__more {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.bogo-admin .bogo-calendar__legend {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.bogo-admin .bogo-calendar__key {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+}
+
+.bogo-admin .bogo-calendar__key + .bogo-calendar__key,
+.bogo-admin .bogo-calendar__key--inactive {
+  margin-left: 10px;
+}
+
+.bogo-admin .bogo-calendar__key--active {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent-ink);
+}
+
+.bogo-admin .bogo-calendar__key--inactive {
+  background: #f3f3f1;
+  box-shadow: inset 0 0 0 1px var(--muted-2);
+}
+
+.bogo-admin .bogo-calendar__list {
+  margin-top: 18px;
+}
+
+.bogo-admin .bogo-calendar__subtitle {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.bogo-admin .bogo-calendar__rules {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bogo-admin .bogo-calendar__rule {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.bogo-admin .bogo-calendar__rule:last-child {
+  border-bottom: 0;
+}
+
+.bogo-admin .bogo-calendar__rule-title {
+  font-weight: 500;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.bogo-admin .bogo-calendar__rule-dates {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.bogo-admin .bogo-calendar__empty,
+.bogo-admin .bogo-calendar__always {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  color: var(--muted);
 }
 
 /* ── Chart grid ── */

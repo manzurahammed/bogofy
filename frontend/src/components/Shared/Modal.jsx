@@ -34,9 +34,11 @@ export function Modal({ isOpen, onClose, title, children, size = "md" }) {
   return (
     <div className="bogo-fixed bogo-inset-0 bogo-z-50 bogo-overflow-y-auto">
       <div className="bogo-flex bogo-items-center bogo-justify-center bogo-min-h-screen bogo-px-4 bogo-pt-4 bogo-pb-20 bogo-text-center">
-        {/* Backdrop */}
+        {/* Backdrop: a mouse shortcut only; keyboard users close with Escape. */}
         <div
           className="bogo-fixed bogo-inset-0 bogo-bg-gray-500 bogo-bg-opacity-75 bogo-transition-opacity"
+          role="presentation"
+          aria-hidden="true"
           onClick={onClose}
         />
 

@@ -92,6 +92,26 @@ export async function searchCategories(query) {
   return get("/categories/search", { q: query });
 }
 
+/**
+ * Export rules as a JSON document.
+ *
+ * @param {number[]} ids - Rule IDs; all rules when empty.
+ * @returns {Promise<Object>}
+ */
+export async function exportRules(ids = []) {
+  return get("/rules/export", ids.length ? { ids: ids.join(",") } : {});
+}
+
+/**
+ * Import rules from an export document. Imported rules start inactive.
+ *
+ * @param {Object} document - Parsed export file.
+ * @returns {Promise<{imported: Object[], failed: Object[]}>}
+ */
+export async function importRules(document) {
+  return post("/rules/import", document);
+}
+
 export default {
   getRules,
   getRule,
@@ -102,4 +122,6 @@ export default {
   updateRuleStatus,
   searchProducts,
   searchCategories,
+  exportRules,
+  importRules,
 };

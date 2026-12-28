@@ -40,7 +40,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout the exact release commit (with tags)
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ github.event.inputs.commit }}
           fetch-depth: 0
@@ -112,12 +112,12 @@ jobs:
           --health-timeout=5s
           --health-retries=3
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ github.event.inputs.commit }}
 
       - name: Setup PHP 8.0
-        uses: shivammathur/setup-php@v2
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: '8.0'
           extensions: mbstring, intl, mysqli
@@ -145,13 +145,13 @@ jobs:
         run: composer run-script test
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '20'
           cache: 'npm'
 
       - name: Install JS dependencies
-        run: npm ci
+        run: npm ci --ignore-scripts
 
       - name: ESLint
         run: npm run lint
@@ -165,12 +165,12 @@ jobs:
     needs: quality
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ github.event.inputs.commit }}
 
       - name: Setup PHP 8.0
-        uses: shivammathur/setup-php@v2
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: '8.0'
           tools: composer:v2
@@ -179,14 +179,14 @@ jobs:
         run: composer install --no-dev --optimize-autoloader --no-interaction
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '20'
           cache: 'npm'
 
       - name: Build assets
         run: |
-          npm ci
+          npm ci --ignore-scripts
           npm run build
 
       - name: Build release zip (honors .distignore)
@@ -229,7 +229,7 @@ jobs:
           echo "✓ Package contents verified."
 
       - name: Upload package artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ${{ env.PLUGIN_SLUG }}-${{ github.event.inputs.version }}
           path: build/${{ env.PLUGIN_SLUG }}.zip
@@ -244,13 +244,13 @@ jobs:
     permissions:
       contents: write   # needed to push the tag and create the release
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ github.event.inputs.commit }}
           fetch-depth: 0
 
       - name: Download package artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: ${{ env.PLUGIN_SLUG }}-${{ github.event.inputs.version }}
 
@@ -302,12 +302,12 @@ jobs:
     if: ${{ github.event.inputs.dry_run != 'true' }}
     environment: wordpress-org   # optional: add required reviewers/secrets here
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ github.event.inputs.commit }}
 
       - name: Download package artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: ${{ env.PLUGIN_SLUG }}-${{ github.event.inputs.version }}
 
@@ -318,7 +318,7 @@ jobs:
           test -f "build/${PLUGIN_SLUG}/bogofy.php"
 
       - name: WordPress.org deploy
-        uses: 10up/action-wordpress-plugin-deploy@stable
+        uses: 10up/action-wordpress-plugin-deploy@54bd289b8525fd23a5c365ec369185f2966529c2 # 2.3.0
         with:
           generate-zip: false
         env:

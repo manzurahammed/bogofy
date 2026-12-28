@@ -1,6 +1,11 @@
 import React from "react";
-import { __ } from "@wordpress/i18n";
+import { __, sprintf } from "@wordpress/i18n";
 import { CartConditions } from "../CartConditions";
+import { TierEditor, TIERED_TYPES } from "../TierEditor";
+import { ExclusiveToggle } from "../ExclusiveToggle";
+
+const currencySymbol =
+  window.bogoAdmin?.currency?.symbol || window.bogoAdmin?.currencySymbol || "$";
 
 // Step 3: Options (discount, limits, cart conditions, scheduling, message)
 function StepOptions({
@@ -13,7 +18,12 @@ function StepOptions({
   errors,
 }) {
   const set = (key, value) => setFormData((p) => ({ ...p, [key]: value }));
+  const isMixMatch = formData.rule_type === "buy_mix_match";
+  const showPercentage =
+    formData.rule_type === "buy_x_get_x_discounted" ||
+    (isMixMatch && formData.discount_type === "percentage");
   const isDiscounted = formData.rule_type === "buy_x_get_x_discounted";
+  const isFixed = formData.discount_type === "fixed";
 
   return (
     <>
@@ -26,29 +36,91 @@ function StepOptions({
           )}
         </div>
 
-        {isDiscounted && (
+        {isMixMatch && (
           <div style={{ marginTop: 16 }}>
-            <label className="bogo-form-label">
-              {__("Discount percentage", "bogofy")}
+            <label className="bogo-form-label" htmlFor="bogo-wizard-mix-reward">
+              {__("Cheapest items get", "bogofy")}
+            </label>
+            <select
+              id="bogo-wizard-mix-reward"
+              className="bogo-form-input"
+              style={{ width: 200 }}
+              value={formData.discount_type}
+              onChange={(e) => set("discount_type", e.target.value)}
+            >
+              <option value="free">{__("Free", "bogofy")}</option>
+              <option value="percentage">
+                {__("A percentage off", "bogofy")}
+              </option>
+            </select>
+          </div>
+        )}
+
+        {showPercentage && (
+          <div style={{ marginTop: 16 }}>
+            <label className="bogo-form-label" htmlFor="bogo-discount-value">
+              {__("Discount", "bogofy")}
             </label>
             <div className="bogo-row" style={{ gap: 10 }}>
               <input
+                id="bogo-discount-value"
                 type="number"
                 className="bogo-form-input"
                 style={{ width: 90, textAlign: "center" }}
-                min="1"
-                max="100"
+                min={isFixed ? "0.01" : "1"}
+                max={isFixed ? undefined : "100"}
+                step={isFixed ? "0.01" : "1"}
                 value={formData.discount_value}
-                onChange={(e) => set("discount_value", Number(e.target.value))}
+                onChange={(e) => set("discount_value", e.target.value)}
               />
-              <span style={{ color: "var(--muted)", fontSize: 12 }}>
-                {__("% off each discounted item", "bogofy")}
-              </span>
+              {isDiscounted ? (
+                <select
+                  className="bogo-form-select"
+                  aria-label={__("Discount type", "bogofy")}
+                  value={isFixed ? "fixed" : "percentage"}
+                  onChange={(e) =>
+                    setFormData((p) => ({
+                      ...p,
+                      discount_type: e.target.value,
+                      // A percentage is not an amount: ask for a new value.
+                      discount_value: "",
+                    }))
+                  }
+                >
+                  <option value="percentage">
+                    {__("% off each discounted item", "bogofy")}
+                  </option>
+                  <option value="fixed">
+                    {
+                      /* translators: %s: currency symbol */
+                      sprintf(
+                        __("%s off each discounted item", "bogofy"),
+                        currencySymbol,
+                      )
+                    }
+                  </option>
+                </select>
+              ) : (
+                <span style={{ color: "var(--muted)", fontSize: 12 }}>
+                  {__("% off each discounted item", "bogofy")}
+                </span>
+              )}
             </div>
             {errors.discount_value && (
               <div className="bogo-form-error">{errors.discount_value}</div>
             )}
           </div>
+        )}
+
+        {TIERED_TYPES.includes(formData.rule_type) && (
+          <TierEditor
+            tiers={formData.tiers}
+            onChange={(tiers) => set("tiers", tiers)}
+            buyQuantity={formData.buy_quantity}
+            freeQuantity={formData.free_quantity}
+            discounted={isDiscounted}
+            error={errors.tiers}
+          />
         )}
 
         <div className="bogo-row" style={{ gap: 10, marginTop: 16 }}>
@@ -70,6 +142,49 @@ function StepOptions({
         </div>
 
         <div className="bogo-row" style={{ gap: 10, marginTop: 14 }}>
+          <label
+            className="bogo-form-label"
+            style={{ margin: 0 }}
+            htmlFor="bogo-wizard-usage-limit"
+          >
+            {__("Total uses", "bogofy")}
+          </label>
+          <input
+            id="bogo-wizard-usage-limit"
+            type="number"
+            className="bogo-form-input"
+            style={{ width: 90, textAlign: "center" }}
+            min="1"
+            placeholder={__("∞", "bogofy")}
+            value={formData.usage_limit}
+            onChange={(e) => set("usage_limit", e.target.value)}
+          />
+          <label
+            className="bogo-form-label"
+            style={{ margin: 0 }}
+            htmlFor="bogo-wizard-usage-limit-per-customer"
+          >
+            {__("Per customer", "bogofy")}
+          </label>
+          <input
+            id="bogo-wizard-usage-limit-per-customer"
+            type="number"
+            className="bogo-form-input"
+            style={{ width: 90, textAlign: "center" }}
+            min="1"
+            placeholder={__("∞", "bogofy")}
+            value={formData.usage_limit_per_customer}
+            onChange={(e) => set("usage_limit_per_customer", e.target.value)}
+          />
+        </div>
+        <p style={{ color: "var(--muted)", fontSize: 12, margin: "6px 0 0" }}>
+          {__(
+            "Counts completed orders that used this offer. Blank = unlimited.",
+            "bogofy",
+          )}
+        </p>
+
+        <div className="bogo-row" style={{ gap: 10, marginTop: 14 }}>
           <label className="bogo-form-label" style={{ margin: 0 }}>
             {__("Priority", "bogofy")}
           </label>
@@ -85,6 +200,11 @@ function StepOptions({
             {__("lower wins when rules overlap", "bogofy")}
           </span>
         </div>
+
+        <ExclusiveToggle
+          checked={!!formData.exclusive}
+          onChange={(value) => set("exclusive", value)}
+        />
       </div>
 
       <div className="bogo-wizard__card">
@@ -111,6 +231,7 @@ function StepOptions({
           selectedExcludedCategories={selectedExcludedCategories}
           setSelectedExcludedCategories={setSelectedExcludedCategories}
           errors={errors}
+          showMinSubtotal={formData.rule_type !== "spend_get_gift"}
         />
       </div>
 

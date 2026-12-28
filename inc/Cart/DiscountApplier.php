@@ -64,17 +64,22 @@ class DiscountApplier implements DiscountApplierInterface {
 
 			case Rule::TYPE_BUY_X_GET_Y:
 			case Rule::TYPE_BUY_CAT_GET_FREE:
+			case Rule::TYPE_SPEND_GET_GIFT:
 				$this->sync_free_product( $cart, $rule, $eligible_items );
 				break;
 
 			case Rule::TYPE_BUY_X_GET_X_DISCOUNTED:
+			case Rule::TYPE_BUY_MIX_MATCH:
 				// No free line to add; discount is applied during totals calculation.
 				break;
 		}
 	}
 
 	/**
-	 * Apply a "Buy X Get X Discounted" rule to existing eligible lines.
+	 * Apply a rule that discounts existing lines: "Buy X Get X Discounted" or mix & match.
+	 *
+	 * The cheapest eligible units are discounted, one set at a time, whichever
+	 * products they are.
 	 *
 	 * @param \WC_Cart $cart           Cart object.
 	 * @param Rule     $rule           Rule object.
@@ -127,16 +132,42 @@ class DiscountApplier implements DiscountApplierInterface {
 	 * @return void
 	 */
 	private function add_free_cheapest( $cart, Rule $rule, $eligible_items, $free_quantity ) {
-		// Sort items by price (cheapest first) so the cheapest products are given for free.
+		$allocation = self::free_copy_allocation( $eligible_items, $free_quantity );
+
+		foreach ( $allocation['quantities'] as $product_id => $quantity ) {
+			$this->free_item_manager->add_free_item( $cart, $product_id, $quantity, $rule, $allocation['variations'][ $product_id ] );
+		}
+
+		$this->free_item_manager->remove_rule_items_except( $cart, $rule->id, array_keys( $allocation['quantities'] ) );
+	}
+
+	/**
+	 * Split a Buy X Get X reward into free copies of the cheapest bought products.
+	 *
+	 * Each line, cheapest first, gives up to its own quantity. "Buy 1 Get 2" can
+	 * grant more than was bought, so the cheapest product takes the rest. Cart
+	 * nudges use this too, so they promise exactly what the cart will grant.
+	 *
+	 * @since 2.2.1
+	 *
+	 * @param array $eligible_items Eligible cart items.
+	 * @param int   $free_quantity  Total number of free units to grant.
+	 *
+	 * @return array{quantities:array<int,int>,variations:array<int,array>} Keyed by product or variation ID.
+	 */
+	public static function free_copy_allocation( $eligible_items, $free_quantity ) {
 		uasort(
 			$eligible_items,
-			function ( $a, $b ) {
-				return $a['data']->get_price() <=> $b['data']->get_price();
+			static function ( $a, $b ) {
+				$price_a = isset( $a['data'] ) ? $a['data']->get_price() : 0;
+				$price_b = isset( $b['data'] ) ? $b['data']->get_price() : 0;
+
+				return $price_a <=> $price_b;
 			}
 		);
 
 		$remaining  = (int) $free_quantity;
-		$allocation = array();
+		$quantities = array();
 		$variations = array();
 
 		foreach ( $eligible_items as $cart_item ) {
@@ -147,23 +178,21 @@ class DiscountApplier implements DiscountApplierInterface {
 			$product_id = (int) ( $cart_item['variation_id'] ? $cart_item['variation_id'] : $cart_item['product_id'] );
 			$free_qty   = min( (int) $cart_item['quantity'], $remaining );
 
-			$allocation[ $product_id ] = ( $allocation[ $product_id ] ?? 0 ) + $free_qty;
+			$quantities[ $product_id ] = ( $quantities[ $product_id ] ?? 0 ) + $free_qty;
 			$remaining                -= $free_qty;
 
 			// "Any" variations only know their attributes from the purchased line.
 			$variations[ $product_id ] = $variations[ $product_id ] ?? ( $cart_item['variation'] ?? array() );
 		}
 
-		// "Buy 1 Get 2" can grant more than was bought; the cheapest product takes the rest.
-		if ( $remaining > 0 && ! empty( $allocation ) ) {
-			$allocation[ array_key_first( $allocation ) ] += $remaining;
+		if ( $remaining > 0 && ! empty( $quantities ) ) {
+			$quantities[ array_key_first( $quantities ) ] += $remaining;
 		}
 
-		foreach ( $allocation as $product_id => $quantity ) {
-			$this->free_item_manager->add_free_item( $cart, $product_id, $quantity, $rule, $variations[ $product_id ] );
-		}
-
-		$this->free_item_manager->remove_rule_items_except( $cart, $rule->id, array_keys( $allocation ) );
+		return array(
+			'quantities' => $quantities,
+			'variations' => $variations,
+		);
 	}
 
 	/**
@@ -246,16 +275,36 @@ class DiscountApplier implements DiscountApplierInterface {
 			return false;
 		}
 
-		// The old gift's stock is freed by the swap, so it doesn't count against
-		// the new one; the old line stays if the new gift can't be added.
+		// Already the gift in the cart: nothing to swap.
+		if ( 1 === count( $replacing ) && $this->chosen_gift( $cart, $rule ) === $product_id ) {
+			return true;
+		}
+
+		// The swap frees the old gift's stock, but WooCommerce's add_to_cart()
+		// counts every line drawing on the same stock, so the old line must leave
+		// the cart first. It is detached silently and put back unchanged, in the
+		// same position, if the new gift can't be added.
+		$original = $cart->cart_contents;
+		foreach ( $replacing as $key ) {
+			unset( $cart->cart_contents[ $key ] );
+		}
+
 		$cart_item_key = $this->free_item_manager->add_free_item( $cart, $product_id, $quantity, $rule, array(), $replacing );
 
 		if ( ! $cart_item_key ) {
+			$cart->cart_contents = $original;
 			return false;
 		}
 
 		$this->remember_choice( $cart, $cart_item_key, $rule, $product_id );
 		$this->free_item_manager->remove_rule_items_except( $cart, $rule->id, array( $product_id ) );
+
+		foreach ( $replacing as $key ) {
+			if ( $key !== $cart_item_key ) {
+				/** This action is documented in inc/Cart/FreeItemManager.php */
+				do_action( 'bogofy_gift_removed', $key, (int) $rule->id );
+			}
+		}
 
 		return true;
 	}
@@ -317,6 +366,23 @@ class DiscountApplier implements DiscountApplierInterface {
 	 * @return bool
 	 */
 	private function is_gift_excluded( $product_id, Rule $rule ) {
+		return self::gift_excluded( $this->eligibility_checker, $product_id, $rule );
+	}
+
+	/**
+	 * Whether a rule's exclusions rule out one of its gifts.
+	 *
+	 * Shared with RuleStack, so a rule only counts as granting a gift it can give.
+	 *
+	 * @since 2.3.0
+	 *
+	 * @param EligibilityCheckerInterface $checker    Eligibility checker.
+	 * @param int                         $product_id Gift product or variation ID.
+	 * @param Rule                        $rule       Rule object.
+	 *
+	 * @return bool
+	 */
+	public static function gift_excluded( EligibilityCheckerInterface $checker, $product_id, Rule $rule ) {
 		if ( ! $rule->has_exclusions() ) {
 			return false;
 		}
@@ -325,7 +391,7 @@ class DiscountApplier implements DiscountApplierInterface {
 		$product   = $product ? $product : null;
 		$parent_id = $product && $product->get_parent_id() ? (int) $product->get_parent_id() : $product_id;
 
-		return $this->eligibility_checker->is_product_excluded( $product_id, $parent_id, $rule, $product );
+		return $checker->is_product_excluded( $product_id, $parent_id, $rule, $product );
 	}
 
 	/**
@@ -361,8 +427,6 @@ class DiscountApplier implements DiscountApplierInterface {
 
 		$remaining_discount = $discount_qty;
 
-		$discount_percent = (float) $rule->discount_value;
-
 		foreach ( $eligible_items as $cart_item_key => $cart_item ) {
 			if ( $remaining_discount <= 0 ) {
 				break;
@@ -375,7 +439,7 @@ class DiscountApplier implements DiscountApplierInterface {
 			$items_to_discount   = min( $item_quantity, $remaining_discount );
 			$remaining_discount -= $items_to_discount;
 
-			$discount_amount  = ( $baseline * $discount_percent ) / 100;
+			$discount_amount  = $rule->discount_amount( $baseline );
 			$discounted_price = $baseline - $discount_amount;
 
 			// If discounting partial quantity, split via a weighted average price.

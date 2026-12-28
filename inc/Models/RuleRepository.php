@@ -31,6 +31,22 @@ class RuleRepository {
 	const CACHE_KEY_ACTIVE = 'active_rules';
 
 	/**
+	 * Status filter for rules the cart applies right now.
+	 *
+	 * @since 2.3.0
+	 *
+	 * @var string
+	 */
+	const STATUS_LIVE = 'live';
+
+	/**
+	 * Internal filter: active and within dates, whatever the usage.
+	 *
+	 * @var string
+	 */
+	private const STATUS_SCHEDULED = 'in_dates';
+
+	/**
 	 * Invalidate cached rule data after a write.
 	 *
 	 * @return void
@@ -74,7 +90,7 @@ class RuleRepository {
 
 		// Status filter.
 		if ( ! empty( $args['status'] ) ) {
-			$where[] = $wpdb->prepare( 'status = %s', $args['status'] );
+			$where[] = $this->status_clause( $args['status'] );
 		}
 
 		// Search filter.
@@ -113,6 +129,38 @@ class RuleRepository {
 	}
 
 	/**
+	 * SQL condition for a status filter.
+	 *
+	 * "live" means what the cart applies right now: active, within its dates,
+	 * and under its usage limit. Any other value matches the stored status.
+	 *
+	 * @param string $status Status filter.
+	 *
+	 * @return string
+	 */
+	private function status_clause( $status ) {
+		global $wpdb;
+
+		if ( self::STATUS_LIVE !== $status && self::STATUS_SCHEDULED !== $status ) {
+			return $wpdb->prepare( 'status = %s', $status );
+		}
+
+		$now      = current_time( 'mysql' );
+		$in_dates = $wpdb->prepare(
+			'(status = %s AND (start_date IS NULL OR start_date <= %s) AND (end_date IS NULL OR end_date >= %s))',
+			Rule::STATUS_ACTIVE,
+			$now,
+			$now
+		);
+
+		if ( self::STATUS_SCHEDULED === $status ) {
+			return $in_dates;
+		}
+
+		return '(' . $in_dates . ' AND (usage_limit IS NULL OR orders_count < usage_limit))';
+	}
+
+	/**
 	 * Get total count of rules.
 	 *
 	 * @param array $args Query arguments.
@@ -126,7 +174,7 @@ class RuleRepository {
 		$where = array( '1=1' );
 
 		if ( ! empty( $args['status'] ) ) {
-			$where[] = $wpdb->prepare( 'status = %s', $args['status'] );
+			$where[] = $this->status_clause( $args['status'] );
 		}
 
 		if ( ! empty( $args['search'] ) ) {
@@ -174,7 +222,7 @@ class RuleRepository {
 		$result = $wpdb->insert(
 			$this->get_table(),
 			$rule->to_db_array(),
-			array( '%s', '%s', '%s', '%d', '%d', '%s', '%f', '%s', '%s', '%s', '%s', '%d', '%s', '%d', '%s', '%s', '%s' )
+			array( '%s', '%s', '%s', '%d', '%d', '%s', '%f', '%s', '%s', '%s', '%s', '%d', '%s', '%d', '%s', '%s', '%s', '%s', '%d', '%d', '%d' )
 		);
 
 		if ( false === $result ) {
@@ -183,7 +231,19 @@ class RuleRepository {
 
 		$this->flush_cache();
 
-		return $wpdb->insert_id;
+		$id = (int) $wpdb->insert_id;
+
+		/**
+		 * Fires after a rule is created or updated.
+		 *
+		 * @since 2.3.0
+		 *
+		 * @param int  $id   Rule ID.
+		 * @param Rule $rule Saved rule.
+		 */
+		do_action( 'bogofy_rule_saved', $id, $rule );
+
+		return $id;
 	}
 
 	/**
@@ -200,11 +260,16 @@ class RuleRepository {
 			$this->get_table(),
 			$rule->to_db_array(),
 			array( 'id' => $rule->id ),
-			array( '%s', '%s', '%s', '%d', '%d', '%s', '%f', '%s', '%s', '%s', '%s', '%d', '%s', '%d', '%s', '%s', '%s' ),
+			array( '%s', '%s', '%s', '%d', '%d', '%s', '%f', '%s', '%s', '%s', '%s', '%d', '%s', '%d', '%s', '%s', '%s', '%s', '%d', '%d', '%d' ),
 			array( '%d' )
 		);
 
 		$this->flush_cache();
+
+		if ( false !== $result ) {
+			/** This action is documented in inc/Models/RuleRepository.php */
+			do_action( 'bogofy_rule_saved', (int) $rule->id, $rule );
+		}
 
 		return false !== $result;
 	}
@@ -226,6 +291,17 @@ class RuleRepository {
 		);
 
 		$this->flush_cache();
+
+		if ( $result ) {
+			/**
+			 * Fires after a rule is deleted.
+			 *
+			 * @since 2.3.0
+			 *
+			 * @param int $id Rule ID.
+			 */
+			do_action( 'bogofy_rule_deleted', (int) $id );
+		}
 
 		return false !== $result;
 	}
@@ -318,6 +394,13 @@ class RuleRepository {
 
 		$this->flush_cache();
 
+		if ( $result ) {
+			foreach ( $ids as $id ) {
+				/** This action is documented in inc/Models/RuleRepository.php */
+				do_action( 'bogofy_rule_deleted', $id );
+			}
+		}
+
 		return $result;
 	}
 
@@ -397,45 +480,50 @@ class RuleRepository {
 	}
 
 	/**
-	 * Get active rules for cart processing.
+	 * Get active rules within their dates.
 	 *
-	 * @return array Array of Rule objects.
+	 * Rules that reached their total usage limit are left out unless asked
+	 * for: the cart engine takes them so the usage-limit eligibility filter
+	 * can withdraw an offer the cart was using and stop checkout.
+	 *
+	 * @param bool $include_used_up Whether to include rules at their total usage limit.
+	 *
+	 * @return Rule[]
 	 */
-	public function get_active_rules() {
-		$cached = wp_cache_get( self::CACHE_KEY_ACTIVE, self::CACHE_GROUP );
-		if ( is_array( $cached ) ) {
-			return $cached;
+	public function get_active_rules( $include_used_up = false ) {
+		$rules = wp_cache_get( self::CACHE_KEY_ACTIVE, self::CACHE_GROUP );
+
+		if ( ! is_array( $rules ) ) {
+			global $wpdb;
+
+			$table = $this->get_table();
+			$where = $this->status_clause( self::STATUS_SCHEDULED );
+
+			// $table is internally controlled and $where is prepared by status_clause().
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+			$results = $wpdb->get_results( "SELECT * FROM {$table} WHERE {$where} ORDER BY priority ASC" );
+
+			$rules = array();
+			foreach ( $results as $row ) {
+				$rules[] = Rule::from_db( $row );
+			}
+
+			// Cache briefly: the cart reads this on every recalculation within a request.
+			wp_cache_set( self::CACHE_KEY_ACTIVE, $rules, self::CACHE_GROUP, MINUTE_IN_SECONDS );
 		}
 
-		global $wpdb;
+		if ( $include_used_up ) {
+			return $rules;
+		}
 
-		$table = $this->get_table();
-		$now   = current_time( 'mysql' );
-
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		$results = $wpdb->get_results(
-			$wpdb->prepare(
-				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-				"SELECT * FROM {$table}
-				WHERE status = %s
-				AND (start_date IS NULL OR start_date <= %s)
-				AND (end_date IS NULL OR end_date >= %s)
-				ORDER BY priority ASC",
-				Rule::STATUS_ACTIVE,
-				$now,
-				$now
+		return array_values(
+			array_filter(
+				$rules,
+				static function ( Rule $rule ) {
+					return null === $rule->usage_limit || (int) $rule->orders_count < (int) $rule->usage_limit;
+				}
 			)
 		);
-
-		$rules = array();
-		foreach ( $results as $row ) {
-			$rules[] = Rule::from_db( $row );
-		}
-
-		// Cache briefly: the cart reads this on every recalculation within a request.
-		wp_cache_set( self::CACHE_KEY_ACTIVE, $rules, self::CACHE_GROUP, MINUTE_IN_SECONDS );
-
-		return $rules;
 	}
 
 	/**

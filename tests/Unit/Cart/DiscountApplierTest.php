@@ -11,7 +11,9 @@ use Bogofy\Cart\CartHandler;
 use Bogofy\Cart\Contracts\FreeItemManagerInterface;
 use Bogofy\Cart\DiscountApplier;
 use Bogofy\Cart\EligibilityChecker;
+use Bogofy\Cart\FreeItemManager;
 use Bogofy\Models\Rule;
+use Brain\Monkey\Actions;
 use Brain\Monkey\Filters;
 use Brain\Monkey\Functions;
 use Mockery;
@@ -448,26 +450,220 @@ class DiscountApplierTest extends TestCase {
 	}
 
 	/**
-	 * The replaced gift's line is passed on so its stock is reused, and it stays
-	 * in the cart when the new gift can't be added.
+	 * The old gift leaves the cart before the new one is added, so WooCommerce's
+	 * stock check doesn't count both against stock they share.
 	 */
-	public function test_switch_reuses_the_replaced_gift_and_keeps_it_on_failure() {
-		$replacing = null;
-		$manager   = Mockery::mock( FreeItemManagerInterface::class );
-		$manager->shouldReceive( 'add_free_item' )->andReturnUsing(
-			function ( $cart, $product_id, $quantity, $rule, $variation, $keys ) use ( &$replacing ) {
-				$replacing = $keys;
-				return false;
+	public function test_old_gift_is_out_of_the_cart_while_the_new_gift_is_added() {
+		$old_present = null;
+		$manager     = Mockery::mock( FreeItemManagerInterface::class );
+		$manager->shouldReceive( 'add_free_item' )->once()->andReturnUsing(
+			function ( $cart, $product_id, $quantity ) use ( &$old_present ) {
+				$old_present                  = isset( $cart->cart_contents['gift_30'] );
+				$cart->cart_contents['gift_40'] = $this->gift_line( $product_id, $quantity );
+				return 'gift_40';
 			}
 		);
-		$manager->shouldNotReceive( 'remove_rule_items_except' );
+		$manager->shouldReceive( 'remove_rule_items_except' )->once();
 
 		$cart    = $this->gift_cart( array( 'gift_30' => $this->gift_line( 30, 1 ) ) );
 		$applier = new DiscountApplier( new EligibilityChecker(), $manager );
 
+		$this->assertTrue( $applier->switch_gift( $cart, $this->gift_rule( array( 30, 40 ) ), 40 ) );
+		$this->assertFalse( $old_present );
+		$this->assertSame( array( 'gift_40' ), array_keys( $cart->cart_contents ) );
+	}
+
+	/**
+	 * Switching between variations that share their last unit of stock works
+	 * through the real manager and WooCommerce-style stock checks, and keeps
+	 * the paid lines.
+	 */
+	public function test_switch_between_variations_sharing_the_last_unit() {
+		Functions\when( 'wc_get_notices' )->justReturn( array() );
+		Functions\when( 'wc_set_notices' )->justReturn( null );
+		Functions\when( 'wc_get_held_stock_quantity' )->justReturn( 0 );
+		Functions\when( 'WC' )->justReturn( (object) array( 'session' => null ) );
+
+		// Variations 101 and 102 share their parent's stock: one unit in all.
+		$products = array(
+			101 => $this->stock_product( 100, 1 ),
+			102 => $this->stock_product( 100, 1 ),
+			200 => $this->stock_product( 200, -1 ),
+		);
+		Functions\when( 'wc_get_product' )->alias(
+			function ( $id ) use ( $products ) {
+				return $products[ (int) $id ] ?? false;
+			}
+		);
+
+		$paid = array(
+			'product_id'   => 200,
+			'variation_id' => 0,
+			'quantity'     => 1,
+			'data'         => $products[200],
+		);
+		$cart = $this->stock_cart(
+			$products,
+			array(
+				'paid'         => $paid,
+				'bogo_101_5'   => array(
+					'product_id'               => 100,
+					'variation_id'             => 101,
+					'quantity'                 => 1,
+					'data'                     => $products[101],
+					CartHandler::BOGO_ITEM_KEY => true,
+					CartHandler::BOGO_RULE_KEY => 5,
+				),
+			)
+		);
+
+		$applier = new DiscountApplier( new EligibilityChecker(), new FreeItemManager() );
+
+		$this->assertTrue( $applier->switch_gift( $cart, $this->gift_rule( array( 101, 102 ) ), 102 ) );
+		$this->assertSame( array( 'paid', 'bogo_102_5' ), array_keys( $cart->cart_contents ) );
+		$this->assertSame( $paid, $cart->cart_contents['paid'] );
+		$this->assertSame( 102, $cart->cart_contents['bogo_102_5']['variation_id'] );
+	}
+
+	/**
+	 * A product whose stock is managed by $stock_id, with $stock units in all.
+	 *
+	 * @param int $stock_id Product ID managing the stock.
+	 * @param int $stock    Units in stock; -1 for unmanaged.
+	 *
+	 * @return object
+	 */
+	private function stock_product( $stock_id, $stock ) {
+		$product = Mockery::mock();
+		$product->shouldReceive( 'get_stock_managed_by_id' )->andReturn( $stock_id );
+		$product->shouldReceive( 'get_max_purchase_quantity' )->andReturn( $stock );
+		$product->shouldReceive( 'get_parent_id' )->andReturn( $stock_id );
+		$product->shouldReceive( 'get_variation_attributes' )->andReturn( array() );
+		$product->shouldReceive( 'is_type' )->andReturnUsing(
+			function ( $type ) use ( $stock_id ) {
+				return 'variation' === $type && 100 === $stock_id;
+			}
+		);
+		$product->shouldReceive( 'is_purchasable' )->andReturn( true );
+		$product->shouldReceive( 'is_in_stock' )->andReturn( true );
+		$product->shouldReceive( 'is_on_sale' )->andReturn( false );
+
+		return $product;
+	}
+
+	/**
+	 * A cart whose add_to_cart() refuses, like WooCommerce, any add that takes
+	 * the lines sharing a product's stock past what is in stock.
+	 *
+	 * @param array $products Products by ID.
+	 * @param array $contents Initial cart contents.
+	 *
+	 * @return object
+	 */
+	private function stock_cart( array $products, array $contents ) {
+		return new class( $products, $contents ) {
+			public $cart_contents = array();
+			private $products     = array();
+
+			public function __construct( $products, $contents ) {
+				$this->products      = $products;
+				$this->cart_contents = $contents;
+			}
+
+			public function get_cart() {
+				return $this->cart_contents;
+			}
+
+			public function remove_cart_item( $key ) {
+				if ( ! isset( $this->cart_contents[ $key ] ) ) {
+					return false;
+				}
+
+				unset( $this->cart_contents[ $key ] );
+
+				return true;
+			}
+
+			public function add_to_cart( $product_id, $quantity, $variation_id = 0, $variation = array(), $data = array() ) {
+				$id      = $variation_id ? $variation_id : $product_id;
+				$product = $this->products[ $id ];
+				$stock   = $product->get_max_purchase_quantity();
+				$in_cart = array_sum(
+					array_map(
+						static function ( $line ) use ( $product ) {
+							return $line['data']->get_stock_managed_by_id() === $product->get_stock_managed_by_id() ? $line['quantity'] : 0;
+						},
+						$this->cart_contents
+					)
+				);
+
+				if ( $stock >= 0 && $in_cart + $quantity > $stock ) {
+					return false;
+				}
+
+				$key                         = $data['_bogo_cart_key'];
+				$this->cart_contents[ $key ] = array_merge(
+					$data,
+					array(
+						'product_id'   => $product_id,
+						'variation_id' => $variation_id,
+						'quantity'     => $quantity,
+						'data'         => $product,
+					)
+				);
+
+				return $key;
+			}
+		};
+	}
+
+	/**
+	 * When the new gift can't be added, the cart is restored exactly: the old
+	 * gift line, its data, and the order of every line.
+	 */
+	public function test_failed_switch_restores_the_cart_unchanged() {
+		$manager = Mockery::mock( FreeItemManagerInterface::class );
+		$manager->shouldReceive( 'add_free_item' )->andReturn( false );
+		$manager->shouldNotReceive( 'remove_rule_items_except' );
+
+		$contents = array(
+			'a'       => $this->line( 10, 1, 15.0 ),
+			'gift_30' => $this->gift_line( 30, 2, array( CartHandler::BOGO_GIFT_CHOICE_KEY => 30 ) ),
+			'b'       => $this->line( 11, 1, 5.0 ),
+		);
+		$cart     = $this->gift_cart( $contents );
+		$applier  = new DiscountApplier( new EligibilityChecker(), $manager );
+
 		$this->assertFalse( $applier->switch_gift( $cart, $this->gift_rule( array( 30, 40 ) ), 40 ) );
-		$this->assertSame( array( 'gift_30' ), $replacing );
-		$this->assertSame( array( 'gift_30' ), array_keys( $cart->cart_contents ) );
+		$this->assertSame( $contents, $cart->cart_contents );
+	}
+
+	/**
+	 * A successful switch announces the removed gift once.
+	 */
+	public function test_switch_announces_the_removed_gift() {
+		Actions\expectDone( 'bogofy_gift_removed' )->once()->with( 'gift_30', 5 );
+
+		$rule = $this->gift_rule( array( 30, 40 ) );
+		$cart = $this->gift_cart( array( 'gift_30' => $this->gift_line( 30, 1 ) ) );
+
+		$this->assertTrue( $this->gift_applier()->switch_gift( $cart, $rule, 40 ) );
+	}
+
+	/**
+	 * Choosing the gift already in the cart changes nothing.
+	 */
+	public function test_switching_to_the_current_gift_is_a_no_op() {
+		$manager = Mockery::mock( FreeItemManagerInterface::class );
+		$manager->shouldNotReceive( 'add_free_item' );
+		$manager->shouldNotReceive( 'remove_rule_items_except' );
+
+		$contents = array( 'gift_30' => $this->gift_line( 30, 1, array( CartHandler::BOGO_GIFT_CHOICE_KEY => 30 ) ) );
+		$cart     = $this->gift_cart( $contents );
+		$applier  = new DiscountApplier( new EligibilityChecker(), $manager );
+
+		$this->assertTrue( $applier->switch_gift( $cart, $this->gift_rule( array( 30, 40 ) ), 30 ) );
+		$this->assertSame( $contents, $cart->cart_contents );
 	}
 
 	/**
@@ -504,5 +700,92 @@ class DiscountApplierTest extends TestCase {
 		$this->assertSame( array( 'gift_40' ), array_keys( $cart->cart_contents ) );
 		$this->assertFalse( $applier->switch_gift( $cart, $rule, 30 ) );
 		$this->assertSame( array( 'gift_40' ), array_keys( $cart->cart_contents ) );
+	}
+
+	/**
+	 * Run a Buy X Get X Discounted rule (buy 2, get 1 discounted) over the lines.
+	 *
+	 * @param string $type  Discount type.
+	 * @param float  $value Discount value.
+	 * @param array  $lines Cart lines keyed by cart item key.
+	 *
+	 * @return \stdClass The cart, with prices and discounts applied.
+	 */
+	private function discounted( $type, $value, array $lines ) {
+		$rule                 = $this->rule( 2, 1, array() );
+		$rule->rule_type      = Rule::TYPE_BUY_X_GET_X_DISCOUNTED;
+		$rule->apply_to       = Rule::APPLY_ALL_PRODUCTS;
+		$rule->discount_type  = $type;
+		$rule->discount_value = $value;
+
+		$cart                = new \stdClass();
+		$cart->cart_contents = $lines;
+
+		$applier = new DiscountApplier( new EligibilityChecker(), Mockery::mock( FreeItemManagerInterface::class ) );
+		$applier->apply_discounted( $cart, $rule, $lines );
+
+		return $cart;
+	}
+
+	/**
+	 * A fixed discount takes the amount off the cheapest line.
+	 */
+	public function test_fixed_discount_takes_amount_off_cheapest_line() {
+		$cart = $this->discounted(
+			Rule::DISCOUNT_FIXED,
+			5,
+			array(
+				'a' => $this->line( 10, 2, 20 ),
+				'b' => $this->line( 11, 1, 12 ),
+			)
+		);
+
+		$this->assertSame( 7.0, $cart->cart_contents['b']['data']->get_price() );
+		$this->assertSame( 5.0, $cart->cart_contents['b'][ CartHandler::BOGO_DISCOUNT_KEY ] );
+		$this->assertSame( 20, $cart->cart_contents['a']['data']->get_price() );
+	}
+
+	/**
+	 * A fixed discount larger than the price makes the item free, never negative.
+	 */
+	public function test_fixed_discount_never_goes_below_zero() {
+		$cart = $this->discounted(
+			Rule::DISCOUNT_FIXED,
+			30,
+			array(
+				'a' => $this->line( 10, 2, 20 ),
+				'b' => $this->line( 11, 1, 12 ),
+			)
+		);
+
+		$this->assertSame( 0.0, $cart->cart_contents['b']['data']->get_price() );
+		$this->assertSame( 12.0, $cart->cart_contents['b'][ CartHandler::BOGO_DISCOUNT_KEY ] );
+	}
+
+	/**
+	 * A fixed discount on part of a line averages over the line's units.
+	 */
+	public function test_fixed_discount_on_part_of_a_line() {
+		$cart = $this->discounted( Rule::DISCOUNT_FIXED, 6, array( 'a' => $this->line( 10, 3, 20 ) ) );
+
+		$this->assertSame( 18.0, $cart->cart_contents['a']['data']->get_price() );
+		$this->assertSame( 6.0, $cart->cart_contents['a'][ CartHandler::BOGO_DISCOUNT_KEY ] );
+	}
+
+	/**
+	 * Percentage discounts work as before.
+	 */
+	public function test_percentage_discount_is_unchanged() {
+		$cart = $this->discounted(
+			Rule::DISCOUNT_PERCENTAGE,
+			50,
+			array(
+				'a' => $this->line( 10, 2, 20 ),
+				'b' => $this->line( 11, 1, 12 ),
+			)
+		);
+
+		$this->assertSame( 6.0, $cart->cart_contents['b']['data']->get_price() );
+		$this->assertSame( 6.0, $cart->cart_contents['b'][ CartHandler::BOGO_DISCOUNT_KEY ] );
 	}
 }
