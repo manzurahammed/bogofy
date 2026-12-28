@@ -127,6 +127,11 @@ class UsageLimitsTest extends IntegrationTestCase {
 		$this->assertSame( array(), $this->gifts() );
 		$this->assertContains( 'bogofy_usage_limit', $errors->get_error_codes() );
 
-		$this->assertNotContains( 'bogofy_usage_limit', $this->checkout_errors()->get_error_codes(), 'Placing the order again goes through.' );
+		// The shopper places the order again, on a new page load, at full price.
+		$this->new_request();
+		$this->recalculate();
+
+		$this->assertSame( array(), $this->checkout_errors()->get_error_codes(), 'Placing the order again goes through.' );
+		$this->assertSame( 18.0, (float) $this->checkout()->get_total() );
 	}
 }

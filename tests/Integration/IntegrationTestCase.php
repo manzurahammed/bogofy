@@ -24,18 +24,22 @@ use WP_UnitTestCase;
 abstract class IntegrationTestCase extends WP_UnitTestCase {
 
 	/**
-	 * Set up a fresh cart and the default settings.
+	 * Set up a guest with an empty cart, and the default settings.
 	 */
 	public function set_up() {
 		parent::set_up();
 
 		Settings::reset();
-		wp_cache_flush();
+
+		// Every test starts as a new guest on a fresh page load.
+		wp_set_current_user( 0 );
+		$this->new_request();
 
 		if ( ! WC()->cart ) {
 			wc_load_cart();
 		}
 
+		WC()->customer = new \WC_Customer( 0, true );
 		WC()->cart->empty_cart();
 		WC()->cart->remove_coupons();
 		wc_clear_notices();

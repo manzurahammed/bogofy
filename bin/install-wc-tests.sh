@@ -23,7 +23,7 @@ fi
 
 mkdir -p "$PLUGINS_DIR"
 ZIP="$TMPDIR/woocommerce-$WC_VERSION.zip"
-curl -sSfL "https://downloads.wordpress.org/plugin/woocommerce.$WC_VERSION.zip" -o "$ZIP"
+curl -sSfL --proto '=https' --proto-redir '=https' "https://downloads.wordpress.org/plugin/woocommerce.$WC_VERSION.zip" -o "$ZIP"
 unzip -q "$ZIP" -d "$PLUGINS_DIR"
 rm -f "$ZIP"
 grep -m1 "Version:" "$PLUGINS_DIR/woocommerce/woocommerce.php"
