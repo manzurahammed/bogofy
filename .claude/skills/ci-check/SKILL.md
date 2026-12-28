@@ -48,6 +48,13 @@ Run them in this order and don't stop at the first failure — collect every res
    npm test -- --passWithNoTests
    ```
 
+6. **Integration tests** (real WordPress + WooCommerce; needs a MySQL test DB, see `docs/TESTING.md`):
+   ```bash
+   composer run-script test:integration
+   BOGOFY_TEST_HPOS=1 composer run-script test:integration
+   ```
+   If the WP test library or WooCommerce isn't installed, report the check as skipped and give the setup commands. Don't count it as passing.
+
 ## Reporting
 
-Summarize as a checklist (✅/❌ per check). For any failure, show the relevant output and the fix command (`phpcbf` / `lint:fix`) when one applies. Only report "ready to push" when all five pass.
+Summarize as a checklist (✅/❌ per check). For any failure, show the relevant output and the fix command (`phpcbf` / `lint:fix`) when one applies. Only report "ready to push" when all six pass.

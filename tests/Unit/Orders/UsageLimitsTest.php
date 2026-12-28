@@ -194,7 +194,8 @@ namespace Bogofy\Tests\Unit\Orders {
 			$this->assertCount( 1, $this->queries );
 			$this->assertSame( array( 3, 'a@example.com' ), $this->queries[0]['customer'] );
 			$this->assertSame( array( 'completed' ), $this->queries[0]['status'] );
-			$this->assertSame( OrderTracker::RECORDED_META, $this->queries[0]['meta_query'][0]['key'] );
+			$this->assertSame( OrderTracker::RECORDED_META, $this->queries[0]['meta_key'] );
+			$this->assertSame( 'EXISTS', $this->queries[0]['meta_compare'] );
 		}
 
 		/**

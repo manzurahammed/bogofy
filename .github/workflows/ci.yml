@@ -102,6 +102,58 @@ jobs:
         if: matrix.php != '7.4'
         run: composer run-script test
 
+  # PHP: integration tests on real WordPress + WooCommerce, for both order storages.
+  integration:
+    name: Integration - ${{ matrix.storage }} orders
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        storage: ['posts', 'hpos']
+
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: wordpress_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=3
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.0'
+          extensions: mbstring, intl, mysqli
+          coverage: none
+          tools: composer:v2
+
+      - name: Install Composer dependencies
+        run: composer install --prefer-dist --no-progress
+
+      - name: Install Subversion (needed to fetch the WP test suite)
+        run: sudo apt-get update && sudo apt-get install -y subversion
+
+      - name: Setup WordPress test environment
+        run: bash bin/install-wp-tests.sh wordpress_test root root 127.0.0.1 latest true
+
+      - name: Install WooCommerce
+        run: bash bin/install-wc-tests.sh latest-stable
+
+      - name: Run integration tests
+        env:
+          BOGOFY_TEST_HPOS: ${{ matrix.storage == 'hpos' && '1' || '' }}
+        run: composer run-script test:integration
+
   # JavaScript: ESLint + React UI tests (Jest)
   javascript:
     name: JavaScript

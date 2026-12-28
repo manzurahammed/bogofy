@@ -179,16 +179,13 @@ class UsageLimits {
 			$this->customer_usage[ $key ] = $this->count_rule_orders(
 				wc_get_orders(
 					array(
-						'customer'   => $identity,
-						'status'     => array( 'completed' ),
-						'limit'      => -1,
+						'customer'     => $identity,
+						'status'       => array( 'completed' ),
+						'limit'        => -1,
 						// Only orders Bogofy recorded can count as a use, so skip the rest of the history.
-						'meta_query' => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
-							array(
-								'key'     => OrderTracker::RECORDED_META,
-								'compare' => 'EXISTS',
-							),
-						),
+						// Top-level meta args, not meta_query: the posts order store ignores meta_query.
+						'meta_key'     => OrderTracker::RECORDED_META, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
+						'meta_compare' => 'EXISTS',
 					)
 				)
 			);
