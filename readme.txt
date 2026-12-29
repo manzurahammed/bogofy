@@ -4,7 +4,7 @@ Tags: woocommerce, bogo, buy one get one, free gift, discount
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.3.0
+Stable tag: 2.3.1
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -255,6 +255,9 @@ Add the "Bogofy Offers" block, or the `[bogofy_offers]` shortcode. `[bogofy_offe
 * HPOS and Cart/Checkout Blocks compatibility.
 
 == Upgrade Notice ==
+
+= 2.3.1 =
+Fixes a lost gift when an exclusive offer takes over, an exclusive discount offer wrongly switching off other offers, a dashboard chart crash, and "Export all" leaving out rules past 1,000.
 
 = 2.3.0 =
 Adds Spend X get a gift, mix & match, quantity tiers, fixed discounts, usage limits, exclusive rules, a cart tester, rule import and export, an offers block, countdowns, a schedule calendar and daily performance charts.
