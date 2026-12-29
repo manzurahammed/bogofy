@@ -19,6 +19,7 @@ claude-code-prompt-*.md
 # Node / JS build toolchain (source in /frontend/src is kept for review)
 /node_modules
 /frontend/node_modules
+/frontend/__tests__
 package.json
 package-lock.json
 jest.config.js

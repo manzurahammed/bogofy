@@ -410,34 +410,11 @@ class DiscountApplier implements DiscountApplierInterface {
 	 * @return array The updated list of claimed cart item keys.
 	 */
 	private function apply_discount_to_cheapest( $cart, Rule $rule, $eligible_items, $discount_qty, array $claimed ) {
-		// Skip lines a higher-priority rule already claimed.
-		foreach ( array_keys( $eligible_items ) as $key ) {
-			if ( in_array( $key, $claimed, true ) ) {
-				unset( $eligible_items[ $key ] );
-			}
-		}
-
-		// Sort items by their baseline price (cheapest first).
-		uasort(
-			$eligible_items,
-			function ( $a, $b ) use ( $cart ) {
-				return $this->baseline( $cart, $a ) <=> $this->baseline( $cart, $b );
-			}
-		);
-
-		$remaining_discount = $discount_qty;
-
-		foreach ( $eligible_items as $cart_item_key => $cart_item ) {
-			if ( $remaining_discount <= 0 ) {
-				break;
-			}
-
+		foreach ( self::lines_to_claim( $cart, $eligible_items, $discount_qty, $claimed ) as $cart_item_key => $items_to_discount ) {
+			$cart_item     = $eligible_items[ $cart_item_key ];
 			$product       = $cart_item['data'];
 			$item_quantity = $cart_item['quantity'];
-			$baseline      = $this->baseline( $cart, $cart_item );
-
-			$items_to_discount   = min( $item_quantity, $remaining_discount );
-			$remaining_discount -= $items_to_discount;
+			$baseline      = self::baseline_price( $cart, $cart_item );
 
 			$discount_amount  = $rule->discount_amount( $baseline );
 			$discounted_price = $baseline - $discount_amount;
@@ -461,6 +438,47 @@ class DiscountApplier implements DiscountApplierInterface {
 	}
 
 	/**
+	 * The lines a discount rule takes, cheapest first, and how many units of each.
+	 *
+	 * Lines a higher-priority rule already claimed are skipped. A line is
+	 * claimed whole even when only some of its units are discounted.
+	 *
+	 * @since 2.3.1
+	 *
+	 * @param \WC_Cart $cart           Cart object.
+	 * @param array    $eligible_items Eligible cart items, keyed by cart item key.
+	 * @param int      $discount_qty   Units to discount.
+	 * @param string[] $claimed        Cart item keys already claimed.
+	 *
+	 * @return array<string,int> Units to discount, by cart item key.
+	 */
+	public static function lines_to_claim( $cart, $eligible_items, $discount_qty, array $claimed = array() ) {
+		$open = array_diff_key( (array) $eligible_items, array_flip( $claimed ) );
+
+		uasort(
+			$open,
+			static function ( $a, $b ) use ( $cart ) {
+				return self::baseline_price( $cart, $a ) <=> self::baseline_price( $cart, $b );
+			}
+		);
+
+		$lines     = array();
+		$remaining = (int) $discount_qty;
+
+		foreach ( $open as $cart_item_key => $cart_item ) {
+			if ( $remaining <= 0 ) {
+				break;
+			}
+
+			$units                   = min( (int) $cart_item['quantity'], $remaining );
+			$lines[ $cart_item_key ] = $units;
+			$remaining              -= $units;
+		}
+
+		return $lines;
+	}
+
+	/**
 	 * The BOGO baseline (effective, sale-aware) price for a cart line.
 	 *
 	 * The totals hook resets every line to this baseline before discounting, so it
@@ -471,7 +489,7 @@ class DiscountApplier implements DiscountApplierInterface {
 	 *
 	 * @return float
 	 */
-	private function baseline( $cart, $cart_item ) {
+	private static function baseline_price( $cart, $cart_item ) {
 		$key = isset( $cart_item['key'] ) ? $cart_item['key'] : null;
 
 		if ( $key && isset( $cart->cart_contents[ $key ][ CartHandler::BOGO_BASELINE_KEY ] ) ) {

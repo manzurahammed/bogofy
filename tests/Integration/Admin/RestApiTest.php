@@ -244,4 +244,22 @@ class RestApiTest extends IntegrationTestCase {
 		$this->assertSame( 3, (int) $stats['total_rules'] );
 		$this->assertSame( 1, (int) $stats['bogo_orders'] );
 	}
+
+	/**
+	 * More rules than one export can hold: refused with a reason, not cut short.
+	 */
+	public function test_export_all_refuses_more_rules_than_an_import_takes() {
+		global $wpdb;
+
+		$table = \Bogofy\Database\Schema::get_table_name( \Bogofy\Database\Schema::RULES_TABLE );
+		$row   = ( new Rule() )->to_db_array();
+		for ( $i = 0; $i <= \Bogofy\Admin\RuleTransfer::MAX_RULES; $i++ ) {
+			$wpdb->insert( $table, array( 'title' => 'Rule ' . $i ) + $row ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery
+		}
+
+		$response = $this->api( 'GET', '/rules/export' );
+
+		$this->assertSame( 400, $response->get_status() );
+		$this->assertSame( 'too_many_rules', $response->get_data()['code'] );
+	}
 }
