@@ -1,5 +1,25 @@
 import '@testing-library/jest-dom';
 
+// WordPress's runtime i18n, untranslated, as the i18n shim finds it on
+// window.wp. sprintf handles %s, %d, %f and numbered %1$s placeholders.
+window.wp = {
+  i18n: {
+    __: (text) => text,
+    _x: (text) => text,
+    _n: (single, plural, number) => (number === 1 ? single : plural),
+    _nx: (single, plural, number) => (number === 1 ? single : plural),
+    isRTL: () => false,
+    sprintf: (format, ...args) => {
+      let next = 0;
+      return format.replace(/%(?:(\d+)\$)?([sdf%])/g, (match, position, type) => {
+        if (type === '%') return '%';
+        const value = args[position ? Number(position) - 1 : next++];
+        return type === 'd' ? String(parseInt(value, 10)) : String(value);
+      });
+    },
+  },
+};
+
 // Mock window.bogoAdmin
 window.bogoAdmin = {
   apiUrl: 'http://localhost/wp-json/bogofy/v1',

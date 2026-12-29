@@ -42,7 +42,7 @@ export function yScale(dataMax) {
 function TrendChart({ series, metric, formatValue, label }) {
   const wrap = useRef(null);
   const [width, setWidth] = useState(640);
-  const [active, setActive] = useState(null);
+  const [hovered, setActive] = useState(null);
 
   useEffect(() => {
     if (!wrap.current || typeof ResizeObserver === "undefined") {
@@ -57,6 +57,8 @@ function TrendChart({ series, metric, formatValue, label }) {
     return () => observer.disconnect();
   }, []);
 
+  // A shorter range can arrive while a later day is hovered: drop that index.
+  const active = hovered !== null && hovered < series.length ? hovered : null;
   const values = series.map((point) => Number(point[metric]) || 0);
   const { max, ticks } = yScale(Math.max(...values, 0));
   const plotW = width - PAD.left - PAD.right;
